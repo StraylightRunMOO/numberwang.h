@@ -13,7 +13,7 @@ int test_sparse(void) {
     float yb[3] = {0, 0, 0};
     vec_f x = vec_view(xb, 3);
     vec_f y = vec_view(yb, 3);
-    uint32_t edges[][2] = {{0, 1}, {1, 2}, {2, 0}};
+    const uint32_t edges[][2] = {{0, 1}, {1, 2}, {2, 0}};
     adjacency_f adj;
     transition_f P;
     ASSERT(s.vals != NULL);
