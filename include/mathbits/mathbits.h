@@ -15,6 +15,7 @@
 #ifndef MATHBITS_H
 #define MATHBITS_H
 
+#include "number_abi.h"
 #include "config.h"
 #include "alloc.h"
 #include "num.h"

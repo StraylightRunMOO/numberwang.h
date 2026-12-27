@@ -104,3 +104,13 @@ A later C++ facade will wrap these kernels for common Eigen usage. The C API is 
 ## License
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Straylight Run MOO.
+
+## Shared numeric ABI
+
+The dependency-free [number_abi.h](include/mathbits/number_abi.h) defines the
+Straylight numeric storage ABI v1 (C99/C11): fixed-width scalar and wide
+integer types, binary32/binary64 complex numbers, reduced rational and
+fixed-point storage, raw binary16/bfloat16 bits, and stable dtype IDs.
+The Mathbits umbrella header includes it. Other single-header consumers
+can embed the exact same definition. See [the ABI contract](docs/NUMBER_ABI.md)
+for layout, interoperability, versioning, and migration guidance.

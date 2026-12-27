@@ -16,3 +16,7 @@ add_test(NAME mathbits_unit COMMAND mathbits_test)
 add_executable(mathbits_vec_only test_vec_only.c)
 target_link_libraries(mathbits_vec_only PRIVATE mathbits_internal)
 add_test(NAME mathbits_vec_only COMMAND mathbits_vec_only)
+
+add_executable(mathbits_number_abi test_number_abi.c)
+target_link_libraries(mathbits_number_abi PRIVATE mathbits_internal)
+add_test(NAME mathbits_number_abi COMMAND mathbits_number_abi)
