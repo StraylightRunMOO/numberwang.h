@@ -1,0 +1,59 @@
+/*
+ * numberwang - backend.h
+ * Versioned backend capability contract. Scalar reference only in P0.
+ * https://github.com/StraylightRunMOO/numberwang.h
+ *
+ * License: MIT
+ */
+
+#ifndef NUMBERWANG_BACKEND_H
+#define NUMBERWANG_BACKEND_H
+
+#include "core.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define NW_BACKEND_ABI_VERSION 1u
+
+typedef enum {
+    NW_BACKEND_SCALAR = 1
+} nw_backend_kind;
+
+enum {
+    NW_CAP_F32 = 1u << 0,
+    NW_CAP_F64 = 1u << 1,
+    NW_CAP_C32 = 1u << 2,
+    NW_CAP_C64 = 1u << 3,
+    NW_CAP_BLAS1 = 1u << 4,
+    NW_CAP_BLAS2 = 1u << 5,
+    NW_CAP_BLAS3 = 1u << 6,
+    NW_CAP_FACTOR = 1u << 7
+};
+
+typedef struct {
+    uint32_t abi_version;
+    uint32_t struct_size;
+    uint32_t kind;
+    uint32_t caps;
+} nw_backend_info;
+
+NW_INLINE uint32_t nw_backend_scalar_caps(void) {
+    return NW_CAP_F32 | NW_CAP_F64 | NW_CAP_C32 | NW_CAP_C64;
+}
+
+NW_INLINE nw_backend_info nw_backend_scalar_info(void) {
+    nw_backend_info info;
+    info.abi_version = NW_BACKEND_ABI_VERSION;
+    info.struct_size = (uint32_t)sizeof(nw_backend_info);
+    info.kind = (uint32_t)NW_BACKEND_SCALAR;
+    info.caps = nw_backend_scalar_caps();
+    return info;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NUMBERWANG_BACKEND_H */

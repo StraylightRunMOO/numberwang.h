@@ -1,0 +1,127 @@
+# Symbol inventory
+
+Pinned baseline: tag `mathbits-0.1.0-experimental` = commit
+`c15c14d1f83d232bb6178c940ba49ed86b0e5d59`. License: MIT, Copyright 2026
+Straylight Run MOO. No third-party numerical source was vendored in that tree.
+
+Classification: **retain** (keep semantics, new `nw_` names), **rewrite**
+(same problem, new contract), **relocate** (belongs in a sibling), **remove**
+(drop from Numberwang 0.1; git history is the archive).
+
+## Shared storage ABI — retain
+
+| Symbol | Path | Notes |
+|---|---|---|
+| `mb_*` scalars, `mb_complex32/64`, `mb_u128`/`mb_i128`, `mb_ratio64`, `mb_dtype`, `mb_dtype_size` | `number_abi.h` | Frozen ABI v1. Canonical path is now `include/numberwang/number_abi.h`. Guards stay `MATHBITS_NUMBER_ABI_*`. |
+| `nw_c32`, `nw_c64`, `nw_f32`, `nw_f64` | `core.h` | Aliases of `mb_complex32` / `mb_complex64` / `mb_f32` / `mb_f64`. `c32` means two binary32 components. |
+
+## Config / attributes — rewrite
+
+`MATHBITS_VERSION_*`, `MATHBITS_ARCH_*`, `MATHBITS_HAS_AVX*`, `MATHBITS_HAS_NEON`,
+`MATHBITS_INLINE`, `MATHBITS_RESTRICT`, `MATHBITS_PASTE*`, `MATHBITS_ALIGN` →
+`NW_*` in `config.h`. SIMD headers are not included from `config.h`.
+
+## Allocator — remove (hot path)
+
+`mathbits_allocator_t`, `mathbits_set_alloc`, `mathbits_get_alloc`,
+`mathbits_malloc`/`realloc`/`free`, `mathbits_aligned_*`, memento binding.
+Replaced by caller-owned `nw_workspace`. Optional owning buffers + Memento
+adapter are later and take an explicit allocator argument.
+
+## Scalar helpers — rewrite
+
+`num_*`, `MATHBITS_PI` and friends → `nw_*` / `NW_*` in `scalar.h`.
+
+## Fixed-size vectors — rewrite (later P1/P2)
+
+Generated `vec2f/3f/4f/2d/3d/4d`: `new`, `zero`, `one`, `splat`, `add`, `sub`,
+`mul`, `scale`, `neg`, `mad`, `dot`, `sum`, `norm`, `norm_sq`, `norm_inf`,
+`min`/`max`/`clamp`, `eq`, `lerp`, `normalize`, `cross`/`reflect`/`project` (3).
+Swizzles `vec3f_xy` etc. `VEC_XY` macros: remove. SoA `vec3f_batch`: rewrite
+under P2 batch layouts.
+
+## Dynamic vectors — rewrite
+
+`vec_f`/`vec_d` (no stride) → `nw_vec_*` / `nw_cvec_*` with element stride.
+`vec_view`, `vec_alloc`/`free`, `vec_fill`, `vec_copy`, `vec_dot`, `vec_axpy`,
+`vec_scale`, `vec_norm*`, `vec_sum`, `vec_min`/`max`, `vec_one_hot` (allocating).
+`MATHBITS_FVEC_STACK`: remove (no VLA / implicit stack policy).
+
+## Fixed-size matrices — rewrite (later)
+
+Generated `mat2f/3f/4f` and `d`: `zero`, `identity`, `new`, `add`, `muls`,
+`mul`, `mul_vec`, `transpose`, `inverse` (tiny), `trace`.
+
+## Dynamic matrices — rewrite
+
+`mat_f`/`mat_d` (`ld` row stride only) → `nw_mat_*` / `nw_cmat_*` with `rs`/`cs`.
+`mat_view`, `mat_alloc`/`free`, `mat_get`/`set`, `mat_fill`, `mat_set_identity`,
+`mat_row`, `mat_col_copy_view` (**false column**, R03), `mat_diagonal` (**false
+diag**, R04), `mat_transpose_view` (**false transpose**, R02), `mat_transpose`,
+`mat_block`, `mat_add_inplace` (silent min truncation, R06), `mat_scale_inplace`,
+`mat_mul_elementwise`, `mat_trace`, `mat_norm_*`, `mat_center_columns`,
+`mat_gemv` (beta=0 NaN, R10), `mat_gemm`, `mat_gemv_residual_norm` (hidden
+alloc for n>256, R07).
+
+Hand-declared `cblas_sgemm` (R09): **remove**. Official headers only in P9A.
+
+## Complex arithmetic — rewrite (later)
+
+`mb_c32_*` / `mb_c64_*` in `complex_ops.h`: retain algorithm intent, re-home as
+`nw_c32_*` / `nw_c64_*` after P1. Not in 0.1 umbrella.
+
+## Factorizations — rewrite (P3)
+
+| Symbol | Action |
+|---|---|
+| `linalg_cholesky` | rewrite; R01 aliasing |
+| `linalg_solve_triangular` | rewrite as workspace `trsm` |
+| `linalg_qr` | rewrite compact Householder; R05 Gram-Schmidt |
+| `linalg_solve` | rewrite pivoted LU; hidden malloc R07 |
+| `linalg_lstsq` / `linalg_ols` | rewrite via QR; R14 normal equations |
+| `linalg_ridge` | relocate/optim later |
+| `linalg_syev` | rewrite with iteration cap / `NW_NO_CONVERGENCE` |
+| `linalg_svd` | rewrite; R13 AᵀA |
+| `linalg_covariance`, `linalg_pca` | relocate (SIGMA overlap) |
+
+No `*_d` / complex factorizations existed (R08).
+
+## Tensor — rewrite (later)
+
+`tensor_f`, `tensor_view`, `tensor_numel`, `tensor_offset`, `tensor_get`/`set`,
+`tensor_sum_axis`. No strides, overflow-unchecked `numel`. Not in P0 umbrella.
+
+## Geometry — rewrite (P4)
+
+`quat_f`/`quat_d`, `rigid_f`, `aabb_f`, `sphere_f`, and operations. Layout
+xyzw matches Lagrange `lg_quat_t` by field, not by pointer-cast promise.
+
+## Integrators — rewrite (P6)
+
+`mathbits_integrate_euler`, `_verlet`, `_rk4` (hidden malloc R07),
+`vec3f_integrate_verlet`. Generic ODE here; Kepler/splitting stay in Lagrange.
+
+## Optimization — rewrite (P8)
+
+`optim_gd`, `optim_lbfgs`, `optim_lm`. Hidden malloc R07.
+
+## NN — retain-experimental / relocate
+
+`nn_dense`, `nn_sequential`, `nn_forward*`, GELU, workspace alloc. Owner TBD.
+Not in 0.1.
+
+## Graph / sparse / samplers — relocate or retain-experimental
+
+`mat/sparse.h`, `adjacency.h`, `transition.h`, `samplers/gibbs.h`,
+`samplers/metropolis.h`. Not dense numerical core.
+
+## Physical storage — relocate
+
+`storage.h` (`mb_storage_desc`, `mb_buffer_ref`), `storage_ggml.h`. Metadata,
+not kernels. GGML job dropped from CI.
+
+## Provenance
+
+All of the above is original to this repository at the pinned tag. Lagrange
+math/transform/SIMD/AD/ODE extraction is P4/P6/P10 and is **not** copied here
+yet. Do not import code with uncertain licensing.

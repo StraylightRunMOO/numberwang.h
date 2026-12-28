@@ -17,10 +17,10 @@ jobs:
       CC: ${{ matrix.compiler }}
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMATHBITS_ENABLE_NATIVE=OFF
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_ENABLE_NATIVE=OFF
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure
-      - run: cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DMATHBITS_ENABLE_NATIVE=ON
+      - run: cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_ENABLE_NATIVE=ON
       - run: cmake --build build-native --parallel
       - run: ctest --test-dir build-native --output-on-failure
   sanitizers:
@@ -29,7 +29,7 @@ jobs:
       CC: clang
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug -DMATHBITS_ENABLE_NATIVE=OFF -DMATHBITS_SANITIZE=address,undefined
+      - run: cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug -DNUMBERWANG_ENABLE_NATIVE=OFF -DNUMBERWANG_SANITIZE=address,undefined
       - run: cmake --build build-san --parallel
       - run: ctest --test-dir build-san --output-on-failure
         env:

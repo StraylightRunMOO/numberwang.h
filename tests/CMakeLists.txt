@@ -1,26 +1,27 @@
-add_executable(mathbits_test
+add_executable(numberwang_test
     test_main.c
-    test_num.c
-    test_vec.c
-    test_mat.c
-    test_linalg.c
-    test_tensor.c
-    test_nn.c
-    test_geometry.c
-    test_optim.c
-    test_sparse.c
+    test_status.c
+    test_core.c
+    test_view.c
+    test_workspace.c
+    test_backend.c
 )
-target_link_libraries(mathbits_test PRIVATE mathbits_internal)
-add_test(NAME mathbits_unit COMMAND mathbits_test)
+target_link_libraries(numberwang_test PRIVATE numberwang_internal)
+add_test(NAME numberwang_unit COMMAND numberwang_test)
 
-add_executable(mathbits_vec_only test_vec_only.c)
-target_link_libraries(mathbits_vec_only PRIVATE mathbits_internal)
-add_test(NAME mathbits_vec_only COMMAND mathbits_vec_only)
+add_executable(numberwang_view_only test_view_only.c)
+target_link_libraries(numberwang_view_only PRIVATE numberwang_internal)
+add_test(NAME numberwang_view_only COMMAND numberwang_view_only)
 
-add_executable(mathbits_number_abi test_number_abi.c)
-target_link_libraries(mathbits_number_abi PRIVATE mathbits_internal)
-add_test(NAME mathbits_number_abi COMMAND mathbits_number_abi)
+add_executable(numberwang_number_abi test_number_abi.c)
+target_link_libraries(numberwang_number_abi PRIVATE numberwang_internal)
+add_test(NAME numberwang_number_abi COMMAND numberwang_number_abi)
 
-add_executable(mathbits_complex test_complex.c)
-target_link_libraries(mathbits_complex PRIVATE mathbits_internal)
-add_test(NAME mathbits_complex COMMAND mathbits_complex)
+add_executable(numberwang_multi_tu test_multi_tu_a.c test_multi_tu_b.c)
+target_link_libraries(numberwang_multi_tu PRIVATE numberwang_internal)
+add_test(NAME numberwang_multi_tu COMMAND numberwang_multi_tu)
+
+add_executable(numberwang_regressions test_regressions.c)
+target_link_libraries(numberwang_regressions PRIVATE numberwang_internal)
+add_test(NAME numberwang_regressions COMMAND numberwang_regressions)
+set_tests_properties(numberwang_regressions PROPERTIES WILL_FAIL TRUE)

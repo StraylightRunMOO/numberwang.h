@@ -22,12 +22,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 /*
- * mathbits number_abi.h — Straylight numeric storage ABI, revision 1.
+ * numberwang number_abi.h — Straylight numeric storage ABI, revision 1.
+ * Canonical path: include/numberwang/number_abi.h
+ * https://github.com/StraylightRunMOO/numberwang.h
  * Copyright (c) 2026 StraylightRunMOO.
  * SPDX-License-Identifier: MIT
  *
- * This header is the canonical definition in mathbits. Other single-header
+ * This header is the canonical definition in numberwang. Other single-header
  * libraries may embed a byte-for-byte copy, including the version check.
+ * Prefix mb_* and MATHBITS_NUMBER_ABI_* are frozen for ABI v1 embedders.
  * No implementation macro, allocator, math library, or compiler extensions.
  */
 #ifndef MATHBITS_NUMBER_ABI_H
