@@ -1,0 +1,661 @@
+#include "numberwang/numberwang.h"
+#include "test_common.h"
+#include <stdint.h>
+
+static uint32_t rng_state = 0xC0FFEEu;
+
+static uint32_t rng_u32(void) {
+    rng_state = rng_state * 1664525u + 1013904223u;
+    return rng_state;
+}
+
+static float rng_f32(void) {
+    return (float)((int)(rng_u32() % 65u) - 32) / 4.0f;
+}
+
+static double rng_f64(void) {
+    return (double)((int)(rng_u32() % 65u) - 32) / 4.0;
+}
+
+static int near_f32(float a, float b, float scale) {
+    float tol = 64.0f * FLT_EPSILON * (1.0f + fabsf(scale) + fabsf(b));
+    if (tol < 1e-5f) {
+        tol = 1e-5f;
+    }
+    return fabsf(a - b) <= tol;
+}
+
+static int near_f64(double a, double b, double scale) {
+    double tol = 64.0 * DBL_EPSILON * (1.0 + fabs(scale) + fabs(b));
+    if (tol < 1e-12) {
+        tol = 1e-12;
+    }
+    return fabs(a - b) <= tol;
+}
+
+static int test_blas1(void) {
+    float x[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    float y[8] = {10, 20, 30, 40, 50, 60, 70, 80};
+    float pad[16];
+    float d;
+    float nrm;
+    nw_vec_f32 vx, vy, vp;
+    nw_cvec_f32 cx, cy;
+    size_t i;
+
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, 4), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, 4), NW_OK);
+    cx = nw_vec_f32_as_const(vx);
+    cy = nw_vec_f32_as_const(vy);
+
+    ASSERT_EQ_STATUS(nw_dot_f32(cx, cy, &d), NW_OK);
+    ASSERT_NEAR(d, 1 * 10 + 2 * 20 + 3 * 30 + 4 * 40, 1e-5);
+
+    ASSERT_EQ_STATUS(nw_axpy_f32(2.0f, cx, vy), NW_OK);
+    ASSERT_NEAR(y[0], 12.0f, 1e-6);
+    ASSERT_NEAR(y[3], 48.0f, 1e-6);
+
+    ASSERT_EQ_STATUS(nw_scal_f32(0.5f, vx), NW_OK);
+    ASSERT_NEAR(x[0], 0.5f, 1e-6);
+    ASSERT_NEAR(x[3], 2.0f, 1e-6);
+
+    ASSERT_EQ_STATUS(nw_copy_f32(cy, vx), NW_OK);
+    ASSERT_NEAR(x[1], y[1], 1e-6);
+
+    x[0] = 3.0f; x[1] = 4.0f;
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_nrm2_f32(nw_vec_f32_as_const(vx), &nrm), NW_OK);
+    ASSERT_NEAR(nrm, 5.0f, 1e-5);
+
+    x[0] = 1e20f; x[1] = 1e20f;
+    ASSERT_EQ_STATUS(nw_nrm2_f32(nw_vec_f32_as_const(vx), &nrm), NW_OK);
+    ASSERT(isfinite(nrm));
+    ASSERT_NEAR(nrm / 1e20f, sqrtf(2.0f), 1e-5f);
+
+    x[0] = 1e-20f; x[1] = 1e-20f;
+    ASSERT_EQ_STATUS(nw_nrm2_f32(nw_vec_f32_as_const(vx), &nrm), NW_OK);
+    ASSERT(nrm > 0.0f);
+    ASSERT_NEAR(nrm / 1e-20f, sqrtf(2.0f), 1e-4f);
+
+    for (i = 0; i < 16; ++i) {
+        pad[i] = (float)i;
+    }
+    ASSERT_EQ_STATUS(nw_vec_f32_make(&vp, pad, 16, 0, 4, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_fill_f32(vp, 9.0f), NW_OK);
+    ASSERT_NEAR(pad[0], 9.0f, 0);
+    ASSERT_NEAR(pad[3], 9.0f, 0);
+    ASSERT_NEAR(pad[6], 9.0f, 0);
+    ASSERT_NEAR(pad[9], 9.0f, 0);
+    ASSERT_NEAR(pad[1], 1.0f, 0);
+    ASSERT_NEAR(pad[2], 2.0f, 0);
+
+    {
+        float zb[1] = {42.0f};
+        float empty_dot = 99.0f;
+        nw_vec_f32 z;
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&z, zb, 0), NW_OK);
+        ASSERT_EQ_STATUS(nw_dot_f32(nw_vec_f32_as_const(z), nw_vec_f32_as_const(z), &empty_dot), NW_OK);
+        ASSERT_NEAR(empty_dot, 0.0f, 0);
+        ASSERT_EQ_STATUS(nw_axpy_f32(3.0f, nw_vec_f32_as_const(z), z), NW_OK);
+    }
+
+    ASSERT_EQ_STATUS(nw_dot_f32(cx, cy, NULL), NW_INVALID_ARGUMENT);
+    return 0;
+}
+
+static int test_r10_gemv_beta0(void) {
+    float A[6] = {1, 2, 3, 4, 5, 6};
+    float x[3] = {1, 1, 1};
+    float y[2];
+    nw_mat_f32 a;
+    nw_vec_f32 vx, vy;
+    y[0] = NAN;
+    y[1] = NAN;
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, 2, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                                 nw_vec_f32_as_const(vx), 0.0f, vy), NW_OK);
+    ASSERT(isfinite(y[0]) && isfinite(y[1]));
+    ASSERT_NEAR(y[0], 6.0f, 1e-6);
+    ASSERT_NEAR(y[1], 15.0f, 1e-6);
+    return 0;
+}
+
+static int test_r06_shape(void) {
+    float A[6] = {1, 2, 3, 4, 5, 6};
+    float B[6] = {1, 0, 0, 1, 0, 0};
+    float C[4] = {9, 9, 9, 9};
+    nw_mat_f32 a, b, c;
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, 2, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, 2, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 1.0f, c), NW_INVALID_SHAPE);
+    ASSERT_NEAR(C[0], 9.0f, 0);
+    ASSERT_NEAR(C[3], 9.0f, 0);
+    return 0;
+}
+
+static int test_r02_transpose_gemm(void) {
+    float A[6] = {1, 2, 3, 4, 5, 6}; /* 2x3 */
+    float B[6] = {1, 0, 0, 1, 0, 0}; /* 2x3, used as B^T 3x2 via transpose view */
+    float C[4];
+    nw_mat_f32 a, b, bt, c;
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, 2, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, 2, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_transpose(&b, &bt), NW_OK);
+    ASSERT(bt.rows == 3 && bt.cols == 2);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(bt),
+                                 0.0f, c), NW_OK);
+    /* A * B^T with B = [[1,0,0],[1,0,0]], B^T = [[1,1],[0,0],[0,0]]
+       A B^T = [[1,1],[4,4]] */
+    ASSERT_NEAR(nw_mat_f32_get(&c, 0, 0), 1.0f, 1e-6);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 0, 1), 1.0f, 1e-6);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 1, 0), 4.0f, 1e-6);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 1, 1), 4.0f, 1e-6);
+    return 0;
+}
+
+static int test_gemv_trans_pad(void) {
+    float A[12];
+    float x[2] = {1, 2};
+    float y[3];
+    nw_mat_f32 a;
+    nw_vec_f32 vx, vy;
+    size_t i;
+    for (i = 0; i < 12; ++i) {
+        A[i] = 0.0f;
+    }
+    /* 3x2 row-major padded rs=4 */
+    A[0] = 1; A[1] = 2;
+    A[4] = 3; A[5] = 4;
+    A[8] = 5; A[9] = 6;
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&a, A, 12, 0, 3, 2, 4, 1), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                                 nw_vec_f32_as_const(vx), 0.0f, vy), NW_OK);
+    ASSERT_NEAR(y[0], 5.0f, 1e-6);
+    ASSERT_NEAR(y[1], 11.0f, 1e-6);
+    ASSERT_NEAR(y[2], 17.0f, 1e-6);
+    ASSERT_EQ_STATUS(nw_gemv_f32(NW_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                                 nw_vec_f32_as_const(vy), 0.0f, vx), NW_OK);
+    ASSERT_NEAR(x[0], 1 * 5 + 3 * 11 + 5 * 17, 1e-4);
+    ASSERT_NEAR(x[1], 2 * 5 + 4 * 11 + 6 * 17, 1e-4);
+    return 0;
+}
+
+static int test_axpy_columns(void) {
+    float M[12];
+    nw_mat_f32 a;
+    nw_vec_f32 c0, c1;
+    size_t i;
+    for (i = 0; i < 12; ++i) {
+        M[i] = (float)i;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, M, 3, 4), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_col(&a, 0, &c0), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_col(&a, 1, &c1), NW_OK);
+    ASSERT_EQ_STATUS(nw_axpy_f32(1.0f, nw_vec_f32_as_const(c0), c1), NW_OK);
+    ASSERT_NEAR(M[1], 0 + 1, 1e-6);   /* row0 col1 was 1, + col0 0 */
+    ASSERT_NEAR(M[5], 5 + 4, 1e-6);
+    ASSERT_NEAR(M[9], 9 + 8, 1e-6);
+    ASSERT_NEAR(M[0], 0.0f, 0);
+    return 0;
+}
+
+static int test_ger_syrk_symv(void) {
+    float A[9];
+    float x[3] = {1, 2, 3};
+    float y[3] = {4, 5, 6};
+    float S[9];
+    float z[3];
+    nw_mat_f32 a, s;
+    nw_vec_f32 vx, vy, vz;
+    size_t i;
+    for (i = 0; i < 9; ++i) {
+        A[i] = 0.0f;
+        S[i] = 0.0f;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_ger_f32(1.0f, nw_vec_f32_as_const(vx), nw_vec_f32_as_const(vy), a), NW_OK);
+    ASSERT_NEAR(nw_mat_f32_get(&a, 0, 2), 6.0f, 1e-6);
+    ASSERT_NEAR(nw_mat_f32_get(&a, 2, 0), 12.0f, 1e-6);
+
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&s, S, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_syrk_f32(NW_UPLO_LOWER, NW_NO_TRANS, 1.0f,
+                                 nw_mat_f32_as_const(a), 0.0f, s), NW_OK);
+    /* only lower written; poison upper stays 0 */
+    ASSERT_NEAR(S[1], 0.0f, 0);
+    ASSERT_NEAR(S[2], 0.0f, 0);
+    ASSERT(S[0] > 0.0f);
+
+    z[0] = NAN; z[1] = NAN; z[2] = NAN;
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vz, z, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_symv_f32(NW_UPLO_LOWER, 1.0f, nw_mat_f32_as_const(s),
+                                 nw_vec_f32_as_const(vx), 0.0f, vz), NW_OK);
+    ASSERT(isfinite(z[0]) && isfinite(z[1]) && isfinite(z[2]));
+    return 0;
+}
+
+static int test_trsm_trsv(void) {
+    float L[9] = {
+        2, 99, 99,
+        1, 3, 99,
+        4, 5, 6
+    };
+    float b[3] = {2, 7, 32};
+    float B[6] = {2, 4, 7, 14, 32, 64};
+    nw_mat_f32 l, bm;
+    nw_vec_f32 vx;
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&l, L, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, b, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_trsv_f32(NW_UPLO_LOWER, NW_NO_TRANS, NW_DIAG_NON_UNIT,
+                                 nw_mat_f32_as_const(l), vx), NW_OK);
+    /* Lx = b, L = [[2,0,0],[1,3,0],[4,5,6]], b=[2,7,32]
+       x0=1, x1=2, x2=3 */
+    ASSERT_NEAR(b[0], 1.0f, 1e-5);
+    ASSERT_NEAR(b[1], 2.0f, 1e-5);
+    ASSERT_NEAR(b[2], 3.0f, 1e-5);
+    ASSERT_NEAR(L[1], 99.0f, 0); /* unspecified triangle unread/unwritten */
+
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bm, B, 3, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_trsm_f32(NW_SIDE_LEFT, NW_UPLO_LOWER, NW_NO_TRANS,
+                                 NW_DIAG_NON_UNIT, 1.0f, nw_mat_f32_as_const(l), bm), NW_OK);
+    ASSERT_NEAR(nw_mat_f32_get(&bm, 0, 0), 1.0f, 1e-5);
+    ASSERT_NEAR(nw_mat_f32_get(&bm, 2, 0), 3.0f, 1e-5);
+    ASSERT_NEAR(nw_mat_f32_get(&bm, 0, 1), 2.0f, 1e-5);
+    ASSERT_NEAR(nw_mat_f32_get(&bm, 2, 1), 6.0f, 1e-4);
+
+    {
+        float I[4] = {1, 0, 0, 1};
+        float X[4] = {3, 4, 5, 6};
+        nw_mat_f32 ident, x;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&ident, I, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&x, X, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_trsm_f32(NW_SIDE_LEFT, NW_UPLO_LOWER, NW_NO_TRANS,
+                                     NW_DIAG_NON_UNIT, 1.0f, nw_mat_f32_as_const(ident), x), NW_OK);
+        ASSERT_NEAR(X[0], 3.0f, 1e-6);
+        ASSERT_NEAR(X[3], 6.0f, 1e-6);
+    }
+
+    {
+        float Z[4] = {0, 0, 0, 1};
+        float rhs[2] = {1, 1};
+        nw_mat_f32 z;
+        nw_vec_f32 r;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&z, Z, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&r, rhs, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_trsv_f32(NW_UPLO_LOWER, NW_NO_TRANS, NW_DIAG_NON_UNIT,
+                                     nw_mat_f32_as_const(z), r), NW_SINGULAR);
+    }
+
+    {
+        float U[4] = {2, 1, 77, 3};
+        float ru[2] = {5, 6};
+        nw_mat_f32 u;
+        nw_vec_f32 r;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&u, U, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&r, ru, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_trsv_f32(NW_UPLO_UPPER, NW_NO_TRANS, NW_DIAG_NON_UNIT,
+                                     nw_mat_f32_as_const(u), r), NW_OK);
+        /* [[2,1],[0,3]] x = [5,6] => x1=2, 2 x0 + 2 = 5 => x0=1.5 */
+        ASSERT_NEAR(ru[1], 2.0f, 1e-5);
+        ASSERT_NEAR(ru[0], 1.5f, 1e-5);
+        ASSERT_NEAR(U[2], 77.0f, 0);
+    }
+    return 0;
+}
+
+static int test_complex(void) {
+    nw_c32 x[2];
+    nw_c32 y[2];
+    nw_c32 A[4];
+    nw_c32 C[4];
+    nw_c32 d;
+    float nrm;
+    nw_vec_c32 vx, vy;
+    nw_mat_c32 a, c;
+    x[0] = nw_c32_make(1, 1);
+    x[1] = nw_c32_make(0, 1);
+    y[0] = nw_c32_make(1, 0);
+    y[1] = nw_c32_make(1, 1);
+    ASSERT_EQ_STATUS(nw_vec_c32_from_span(&vx, x, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_c32_from_span(&vy, y, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_dotu_c32(nw_vec_c32_as_const(vx), nw_vec_c32_as_const(vy), &d), NW_OK);
+    /* (1+i)(1) + (i)(1+i) = 1+i + i + i^2 = 1+i+i-1 = 2i */
+    ASSERT_NEAR(d.re, 0.0f, 1e-5);
+    ASSERT_NEAR(d.im, 2.0f, 1e-5);
+    ASSERT_EQ_STATUS(nw_dotc_c32(nw_vec_c32_as_const(vx), nw_vec_c32_as_const(vy), &d), NW_OK);
+    /* conj(1+i)*1 + conj(i)*(1+i) = (1-i) + (-i)(1+i) = 1-i -i +1 = 2 - 2i */
+    ASSERT_NEAR(d.re, 2.0f, 1e-5);
+    ASSERT_NEAR(d.im, -2.0f, 1e-5);
+    ASSERT_EQ_STATUS(nw_nrm2_c32(nw_vec_c32_as_const(vx), &nrm), NW_OK);
+    ASSERT_NEAR(nrm, sqrtf(1 + 1 + 0 + 1), 1e-5);
+
+    A[0] = nw_c32_make(1, 0);
+    A[1] = nw_c32_make(0, 1);
+    A[2] = nw_c32_make(0, -1);
+    A[3] = nw_c32_make(1, 0);
+    C[0] = nw_c32_make(NAN, NAN);
+    C[1] = nw_c32_make(NAN, NAN);
+    C[2] = nw_c32_make(NAN, NAN);
+    C[3] = nw_c32_make(NAN, NAN);
+    ASSERT_EQ_STATUS(nw_mat_c32_from_rowmajor(&a, A, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_c32_from_rowmajor(&c, C, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_c32(NW_NO_TRANS, NW_CONJ_TRANS, nw_c32_one(),
+                                 nw_mat_c32_as_const(a), nw_mat_c32_as_const(a),
+                                 nw_c32_zero(), c), NW_OK);
+    ASSERT(isfinite(C[0].re) && isfinite(C[0].im));
+
+    {
+        nw_c32 col[2];
+        nw_c32 H[4];
+        nw_c32 yv[2];
+        nw_mat_c32 am, hm;
+        nw_vec_c32 av, yvec;
+        col[0] = nw_c32_make(1.0f, 1.0f);
+        col[1] = nw_c32_make(2.0f, 0.0f);
+        H[0] = nw_c32_make(NAN, NAN);
+        H[1] = nw_c32_make(7.0f, 7.0f);
+        H[2] = nw_c32_make(NAN, NAN);
+        H[3] = nw_c32_make(NAN, NAN);
+        ASSERT_EQ_STATUS(nw_mat_c32_from_colmajor(&am, col, 2, 1), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_c32_from_rowmajor(&hm, H, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_herk_c32(NW_UPLO_LOWER, NW_NO_TRANS, 1.0f,
+                                     nw_mat_c32_as_const(am), 0.0f, hm), NW_OK);
+        ASSERT_NEAR(H[0].re, 2.0f, 1e-5);
+        ASSERT_NEAR(H[0].im, 0.0f, 1e-5);
+        ASSERT_NEAR(H[2].re, 2.0f, 1e-5);
+        ASSERT_NEAR(H[2].im, -2.0f, 1e-5);
+        ASSERT_NEAR(H[3].re, 4.0f, 1e-5);
+        ASSERT_NEAR(H[1].re, 7.0f, 0);
+        yv[0] = nw_c32_make(NAN, NAN);
+        yv[1] = nw_c32_make(NAN, NAN);
+        ASSERT_EQ_STATUS(nw_vec_c32_from_span(&av, col, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_c32_from_span(&yvec, yv, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_hemv_c32(NW_UPLO_LOWER, nw_c32_one(),
+                                     nw_mat_c32_as_const(hm), nw_vec_c32_as_const(av),
+                                     nw_c32_zero(), yvec), NW_OK);
+        ASSERT_NEAR(yv[0].re, 6.0f, 1e-4);
+        ASSERT_NEAR(yv[0].im, 6.0f, 1e-4);
+        ASSERT_NEAR(yv[1].re, 12.0f, 1e-4);
+        ASSERT_NEAR(yv[1].im, 0.0f, 1e-4);
+    }
+    return 0;
+}
+
+static int test_f64_parity(void) {
+    double A[6] = {1, 2, 3, 4, 5, 6};
+    double x[3] = {1, -1, 2};
+    double y[2];
+    double C[4];
+    nw_mat_f64 a, c;
+    nw_vec_f64 vx, vy;
+    ASSERT_EQ_STATUS(nw_mat_f64_from_rowmajor(&a, A, 2, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f64_from_span(&vx, x, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f64_from_span(&vy, y, 2), NW_OK);
+    y[0] = NAN;
+    y[1] = NAN;
+    ASSERT_EQ_STATUS(nw_gemv_f64(NW_NO_TRANS, 1.0, nw_mat_f64_as_const(a),
+                                 nw_vec_f64_as_const(vx), 0.0, vy), NW_OK);
+    ASSERT_NEAR(y[0], 1 - 2 + 6, 1e-12);
+    ASSERT_NEAR(y[1], 4 - 5 + 12, 1e-12);
+    ASSERT_EQ_STATUS(nw_mat_f64_from_rowmajor(&c, C, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f64(NW_NO_TRANS, NW_TRANS, 1.0, nw_mat_f64_as_const(a),
+                                 nw_mat_f64_as_const(a), 0.0, c), NW_OK);
+    ASSERT_NEAR(nw_mat_f64_get(&c, 0, 0), 1 + 4 + 9, 1e-12);
+    return 0;
+}
+
+static int test_empty_k(void) {
+    float C[4] = {1, 2, 3, 4};
+    nw_mat_f32 a, b, c;
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, NULL, 2, 0), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, NULL, 0, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 0.0f, c), NW_OK);
+    ASSERT_NEAR(C[0], 0.0f, 0);
+    ASSERT_NEAR(C[3], 0.0f, 0);
+    return 0;
+}
+
+static int test_overlap_reject(void) {
+    float M[9];
+    nw_mat_f32 a;
+    nw_vec_f32 col;
+    size_t i;
+    for (i = 0; i < 9; ++i) {
+        M[i] = (float)i;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, M, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_col(&a, 0, &col), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                                 nw_vec_f32_as_const(col), 0.0f, col),
+                     NW_INVALID_ARGUMENT);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(a),
+                                 0.0f, a), NW_INVALID_ARGUMENT);
+    return 0;
+}
+
+static int test_random_gemm_gemv(void) {
+    int trial;
+    for (trial = 0; trial < 40; ++trial) {
+        size_t m = (size_t)(rng_u32() % 6u);
+        size_t n = (size_t)(rng_u32() % 6u);
+        size_t k = (size_t)(rng_u32() % 6u);
+        size_t lda = k + (rng_u32() % 3u);
+        size_t ldb = n + (rng_u32() % 3u);
+        size_t ldc = n + (rng_u32() % 3u);
+        float A[64];
+        float B[64];
+        float C[64];
+        float Cref[64];
+        float x[8];
+        float y[8];
+        float yref[8];
+        float alpha = rng_f32();
+        float beta = (trial % 4 == 0) ? 0.0f : rng_f32();
+        nw_trans ta = (trial & 1) ? NW_TRANS : NW_NO_TRANS;
+        nw_trans tb = (trial & 2) ? NW_TRANS : NW_NO_TRANS;
+        nw_mat_f32 a, b, c;
+        nw_vec_f32 vx, vy;
+        size_t i, j, p;
+        size_t a_rows = (ta == NW_NO_TRANS) ? m : k;
+        size_t a_cols = (ta == NW_NO_TRANS) ? k : m;
+        size_t b_rows = (tb == NW_NO_TRANS) ? k : n;
+        size_t b_cols = (tb == NW_NO_TRANS) ? n : k;
+        if (a_cols > 0) {
+            lda = a_cols + (rng_u32() % 3u);
+        } else {
+            lda = 1;
+        }
+        if (b_cols > 0) {
+            ldb = b_cols + (rng_u32() % 3u);
+        } else {
+            ldb = 1;
+        }
+        if (n > 0) {
+            ldc = n + (rng_u32() % 3u);
+        } else {
+            ldc = 1;
+        }
+        for (i = 0; i < 64; ++i) {
+            A[i] = rng_f32();
+            B[i] = rng_f32();
+            C[i] = rng_f32();
+            Cref[i] = C[i];
+        }
+        ASSERT_EQ_STATUS(nw_mat_f32_make(&a, A, 64, 0, a_rows, a_cols, (ptrdiff_t)lda, 1), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_make(&b, B, 64, 0, b_rows, b_cols, (ptrdiff_t)ldb, 1), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_make(&c, C, 64, 0, m, n, (ptrdiff_t)ldc, 1), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_f32(ta, tb, alpha, nw_mat_f32_as_const(a),
+                                     nw_mat_f32_as_const(b), beta, c), NW_OK);
+        for (i = 0; i < m; ++i) {
+            for (j = 0; j < n; ++j) {
+                double acc = 0.0;
+                for (p = 0; p < k; ++p) {
+                    double av, bv;
+                    if (ta == NW_NO_TRANS) {
+                        av = (double)A[i * lda + p];
+                    } else {
+                        av = (double)A[p * lda + i];
+                    }
+                    if (tb == NW_NO_TRANS) {
+                        bv = (double)B[p * ldb + j];
+                    } else {
+                        bv = (double)B[j * ldb + p];
+                    }
+                    acc += av * bv;
+                }
+                acc *= (double)alpha;
+                if (beta != 0.0f) {
+                    acc += (double)beta * (double)Cref[i * ldc + j];
+                }
+                if (!near_f32(C[i * ldc + j], (float)acc, (float)acc)) {
+                    printf("FAIL gemm trial %d m=%zu n=%zu k=%zu\n", trial, m, n, k);
+                    return 1;
+                }
+            }
+        }
+
+        if (n == 0) {
+            continue;
+        }
+        for (i = 0; i < 8; ++i) {
+            x[i] = rng_f32();
+            y[i] = rng_f32();
+            yref[i] = y[i];
+        }
+        if (m == 0) {
+            continue;
+        }
+        /* gemv on A as (a_rows x a_cols) with matching x */
+        {
+            size_t xn = a_cols;
+            size_t yn = a_rows;
+            ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, xn), NW_OK);
+            ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, yn), NW_OK);
+            ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, alpha, nw_mat_f32_as_const(a),
+                                         nw_vec_f32_as_const(vx), beta, vy), NW_OK);
+            for (i = 0; i < yn; ++i) {
+                double acc = 0.0;
+                for (p = 0; p < xn; ++p) {
+                    acc += (double)A[i * lda + p] * (double)x[p];
+                }
+                acc *= (double)alpha;
+                if (beta != 0.0f) {
+                    acc += (double)beta * (double)yref[i];
+                }
+                if (!near_f32(y[i], (float)acc, (float)acc)) {
+                    printf("FAIL gemv trial %d\n", trial);
+                    return 1;
+                }
+            }
+        }
+        (void)rng_f64;
+    }
+    return 0;
+}
+
+static int test_trsm_right_and_trans(void) {
+    float U[9] = {
+        2, 1, 1,
+        0, 3, 1,
+        0, 0, 4
+    };
+    float B[9] = {
+        4, 5, 6,
+        8, 9, 10,
+        12, 13, 14
+    };
+    float X[9];
+    nw_mat_f32 u, b, x;
+    size_t i, j, p;
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&u, U, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&x, X, 3, 3), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_copy_f32(nw_mat_f32_as_const(b), x), NW_OK);
+    ASSERT_EQ_STATUS(nw_trsm_f32(NW_SIDE_RIGHT, NW_UPLO_UPPER, NW_NO_TRANS,
+                                 NW_DIAG_NON_UNIT, 1.0f, nw_mat_f32_as_const(u), x), NW_OK);
+    /* check X U ≈ B */
+    for (i = 0; i < 3; ++i) {
+        for (j = 0; j < 3; ++j) {
+            double acc = 0.0;
+            for (p = 0; p < 3; ++p) {
+                double uel = (p <= j) ? (double)U[p * 3 + j] : 0.0;
+                acc += (double)nw_mat_f32_get(&x, i, p) * uel;
+            }
+            if (!near_f32((float)acc, B[i * 3 + j], B[i * 3 + j])) {
+                printf("FAIL trsm right residual %zu %zu got %.8g expect %.8g\n",
+                       i, j, acc, (double)B[i * 3 + j]);
+                return 1;
+            }
+        }
+    }
+
+    ASSERT_EQ_STATUS(nw_mat_copy_f32(nw_mat_f32_as_const(b), x), NW_OK);
+    ASSERT_EQ_STATUS(nw_trsm_f32(NW_SIDE_LEFT, NW_UPLO_UPPER, NW_TRANS,
+                                 NW_DIAG_NON_UNIT, 1.0f, nw_mat_f32_as_const(u), x), NW_OK);
+    /* U^T is lower; U^T X = B */
+    for (i = 0; i < 3; ++i) {
+        for (j = 0; j < 3; ++j) {
+            double acc = 0.0;
+            for (p = 0; p < 3; ++p) {
+                double ut = (p <= i) ? (double)U[p * 3 + i] : 0.0;
+                acc += ut * (double)nw_mat_f32_get(&x, p, j);
+            }
+            if (!near_f32((float)acc, B[i * 3 + j], B[i * 3 + j])) {
+                printf("FAIL trsm left-trans residual %zu %zu got %.8g expect %.8g\n",
+                       i, j, acc, (double)B[i * 3 + j]);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static int test_unit_diag(void) {
+    float L[4] = {99, 99, 2, 99};
+    float b[2] = {1, 5};
+    nw_mat_f32 l;
+    nw_vec_f32 vx;
+    /* unit lower: [[1,0],[2,1]] x = [1,5] => x0=1, 2+x1=5 => x1=3 */
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&l, L, 2, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, b, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_trsv_f32(NW_UPLO_LOWER, NW_NO_TRANS, NW_DIAG_UNIT,
+                                 nw_mat_f32_as_const(l), vx), NW_OK);
+    ASSERT_NEAR(b[0], 1.0f, 1e-5);
+    ASSERT_NEAR(b[1], 3.0f, 1e-5);
+    ASSERT_NEAR(L[0], 99.0f, 0);
+    return 0;
+}
+
+int test_blas(void) {
+    if (test_blas1()) return 1;
+    if (test_r10_gemv_beta0()) return 1;
+    if (test_r06_shape()) return 1;
+    if (test_r02_transpose_gemm()) return 1;
+    if (test_gemv_trans_pad()) return 1;
+    if (test_axpy_columns()) return 1;
+    if (test_ger_syrk_symv()) return 1;
+    if (test_trsm_trsv()) return 1;
+    if (test_trsm_right_and_trans()) return 1;
+    if (test_unit_diag()) return 1;
+    if (test_complex()) return 1;
+    if (test_f64_parity()) return 1;
+    if (test_empty_k()) return 1;
+    if (test_overlap_reject()) return 1;
+    if (test_random_gemm_gemv()) return 1;
+    printf("PASS test_blas\n");
+    return 0;
+}

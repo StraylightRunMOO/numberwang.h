@@ -1,14 +1,55 @@
-#define MATHBITS_IMPLEMENTATION
-#include "mathbits/mathbits.h"
+#define NW_IMPLEMENTATION
+#include "numberwang/numberwang.h"
 #include <stdio.h>
 
 int main(void) {
-    vec3f a = vec3f_new(1.0f, 2.0f, 3.0f);
-    vec3f b = vec3f_new(0.0f, 1.0f, 0.0f);
-    vec3f c = vec3f_cross(a, b);
-    mat3f I = mat3f_identity();
-    vec3f d = mat3f_mul_vec(I, a);
-    printf("cross = (%.3f, %.3f, %.3f)\n", c.x, c.y, c.z);
-    printf("I*a   = (%.3f, %.3f, %.3f)\n", d.x, d.y, d.z);
+    float buf[6] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+    float x[3] = {1.0f, 1.0f, 1.0f};
+    float y[2];
+    nw_mat_f32 a, at;
+    nw_vec_f32 col, vx, vy;
+    nw_status st;
+    nw_backend_info info = nw_backend_scalar_info();
+
+    st = nw_mat_f32_from_rowmajor(&a, buf, 2, 3);
+    if (st != NW_THATS_NUMBERWANG) {
+        fprintf(stderr, "view failed: %s\n", nw_status_string(st));
+        return 1;
+    }
+    (void)nw_mat_f32_transpose(&a, &at);
+    (void)nw_mat_f32_col(&a, 1, &col);
+    (void)nw_vec_f32_from_span(&vx, x, 3);
+    (void)nw_vec_f32_from_span(&vy, y, 2);
+    st = nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                     nw_vec_f32_as_const(vx), 0.0f, vy);
+    if (st != NW_OK) {
+        fprintf(stderr, "gemv failed: %s\n", nw_status_string(st));
+        return 1;
+    }
+    printf("that's numberwang: A(1,2)=%.1f  A^T rs=%td  col1[0]=%.1f  Ax=[%.1f %.1f]\n",
+           (double)nw_mat_f32_get(&a, 1, 2), at.rs, (double)nw_vec_f32_get(&col, 0),
+           (double)y[0], (double)y[1]);
+
+    {
+        float S[4] = {4.0f, 1.0f, 1.0f, 3.0f};
+        float rhs[2] = {1.0f, 2.0f};
+        nw_mat_f32 spd, bx;
+        st = nw_mat_f32_from_rowmajor(&spd, S, 2, 2);
+        if (st == NW_OK) {
+            st = nw_chol_factor_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(spd), spd);
+        }
+        if (st == NW_OK) {
+            st = nw_mat_f32_from_colmajor(&bx, rhs, 2, 1);
+        }
+        if (st == NW_OK) {
+            st = nw_chol_solve_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(spd), bx);
+        }
+        if (st != NW_OK) {
+            fprintf(stderr, "chol failed: %s\n", nw_status_string(st));
+            return 1;
+        }
+        printf("chol solve x=[%.4f %.4f]\n", (double)rhs[0], (double)rhs[1]);
+    }
+    printf("backend kind=%u caps=0x%x\n", info.kind, info.caps);
     return 0;
 }

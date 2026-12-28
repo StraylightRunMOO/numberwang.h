@@ -1,0 +1,164 @@
+# Numberwang contracts (P0–P3)
+
+Normative for implementation. Public APIs document purpose, shape, precision,
+ownership, lifetime, alignment, aliasing, errors, thread safety, and
+failure-state guarantees.
+
+## Namespace
+
+- Headers: `numberwang/*.h`, umbrella `numberwang/numberwang.h`
+- Functions: `nw_<op>_<prec>`
+- Types: `nw_*`
+- Macros: `NW_*`
+- CMake: `numberwang::numberwang`
+- Repository identity: https://github.com/StraylightRunMOO/numberwang.h
+- Frozen storage ABI v1 keeps `mb_*` and `MATHBITS_NUMBER_ABI_*`
+
+There is no mathbits compatibility ABI. `include/mathbits/mathbits.h` is a
+compile-time error.
+
+## Precision
+
+`f32` / `f64` / `c32` / `c64`. `c32` is two binary32 components, `c64` two
+binary64. Public ABI uses `nw_c32` / `nw_c64` (`mb_complex32` / `mb_complex64`).
+Do not assume C complex or `std::complex` layout. Binary32/binary64 properties
+are required only for features that need them (`number_abi.h` already checks).
+
+## Status
+
+`nw_status` in `status.h`. `NW_OK == 0`. `NW_THATS_NUMBERWANG` is `NW_OK`.
+No success-on-failure. Rank deficiency is a reported outcome of rank-revealing
+algorithms, distinct from failing to solve a full-rank problem. No `assert` as
+runtime error handling.
+
+On validation failure, outputs are left unchanged where practical.
+
+## Views
+
+Const and mutable are distinct types. Views never free. Strides are in
+elements, not bytes.
+
+Constructors take a backing span (`data`, `n_elem`), a logical origin, and
+strides. Reachable offsets are validated with checked arithmetic before the
+view is formed.
+
+P0/P1: nonnegative strides only. Negative strides return `NW_UNSUPPORTED`.
+
+Empty views: `n == 0` or `rows == 0` or `cols == 0` may have `data == NULL`
+when `n_elem == 0` and `origin == 0`. A zero-length slice of a live buffer may
+use `origin == n_elem` (one-past-end). Empty views are never dereferenced.
+
+Writable views reject overlapping logical elements (`NW_INVALID_ARGUMENT`).
+Const views may broadcast (stride 0). Exact in-place and partial overlap are
+distinct operation-level policies, not constructor defaults.
+
+True transpose swaps `rows/cols` and `rs/cs`. A column is a vector with the
+matrix row stride. The diagonal is a vector with stride `rs+cs`.
+
+## Workspace
+
+Caller-owned. `nw_workspace_reserve` returns size and alignment including
+padding. Mark/rewind are scoped. No VLA, implicit `alloca`, or process-global
+allocator. Alignment is a power of two.
+
+## Backend
+
+`nw_backend_info` is versioned (`NW_BACKEND_ABI_VERSION`, `struct_size`).
+P0 ships scalar capability bits only. No silent fallback.
+
+## Thread safety
+
+Views and workspaces are not internally synchronized. One mutable workspace
+belongs to one caller/thread unless the caller synchronizes externally.
+Immutable data may be shared.
+
+## Header-only model
+
+`#define NW_IMPLEMENTATION` in exactly one TU. P0/P2 has no out-of-line symbols.
+Later large kernels may move to a compiled TU.
+
+## BLAS (P2)
+
+Typed kernels `nw_<op>_<prec>` on views. Scalar C11 is the semantic reference.
+`alpha`/`beta` comparisons for the zero and one shortcuts are exact, including
+both parts of a complex value.
+
+Operations: `copy`, `fill`, `scal`, `axpy`, `dot`/`dotu`/`dotc`, `nrm2`
+(scaled sum of squares), `gemv`, `ger`/`gerc`, `gemm`, `symv`/`syrk` (real),
+`hemv`/`herk` (complex; `herk` alpha/beta are real), `trsv`, `trsm`.
+
+`nw_trans`: `NW_NO_TRANS`, `NW_TRANS`, `NW_CONJ_TRANS`. On real types,
+`NW_CONJ_TRANS` matches `NW_TRANS`. Hermitian `herk` accepts `NO_TRANS` and
+`CONJ_TRANS` only.
+
+Triangular storage is full dense with an `nw_uplo` triangle. The other triangle
+is never read. `NW_DIAG_UNIT` does not read the diagonal. Packed triangular
+layouts are not provided.
+
+Aliasing: exact in-place is allowed for `axpy`/`scal`/`copy` of the same
+vector geometry and for `trsm` overwriting `B`. `gemv`/`gemm`/`ger` reject a
+writable output whose storage span overlaps an input. Vector–vector overlap is
+logical (two columns of a row-major matrix may `axpy`). Bounding-span checks
+on matrices may reject padded but logically disjoint views (`NW_INVALID_ARGUMENT`).
+
+Shape mismatch is `NW_INVALID_SHAPE` and leaves outputs unchanged. `trsm`/`trsv`
+may partially overwrite `B`/`x` before returning `NW_SINGULAR` or
+`NW_NONFINITE`. A zero-sized dimension is a successful no-op; reductions
+write `0`.
+
+`beta==0` does not read the output. `alpha==0` does not read `A`/`x`/`B` for
+the product term. No kernel allocates.
+
+## Dense factorizations (P3)
+
+Typed kernels `nw_<op>_<prec>` on views. Scalar C11 is the semantic reference.
+`f32` / `f64` / `c32` / `c64` share one contract. Factorizations allocate only
+through a caller `nw_workspace` (or need none). Query helpers
+`nw_*_work_*` fill `nw_workspace_need`.
+
+Numerical failure may leave the factored matrix partially overwritten.
+Validation failure leaves outputs unchanged where practical.
+
+**Cholesky.** `nw_chol_factor_*`: lower stores `A = L L^H`, upper stores
+`A = U^H U`. Only the specified triangle is read and written; the other
+triangle is left unchanged. Diagonal imaginary parts are ignored. Exact
+in-place (`L` and `A` share data and strides) is valid and reads each
+needed entry of `A` before writing `L` (R01). Span overlap that is not
+exact in-place is `NW_INVALID_ARGUMENT`. `diag <= 0` is
+`NW_NOT_POSITIVE_DEFINITE`; a nonfinite diagonal is `NW_NONFINITE`.
+`nw_chol_solve_*` is two `trsm` sweeps. `nw_chol_update_*` is a rank-1
+update/downdate of a lower factor (`alpha > 0` update, `alpha < 0`
+downdate); upper is `NW_UNSUPPORTED`.
+
+**LU.** `nw_lu_factor_*` is partial pivoting. `ipiv[k]` is the 0-based row
+swapped with `k`. An exact zero pivot is `NW_SINGULAR`; a nonfinite pivot
+is `NW_NONFINITE`. `nw_lu_solve_*` is square only.
+
+**QR.** `nw_qr_factor_*` is compact Householder (GEQRF): `R` on and above
+the diagonal, `v` below with implicit `v[0] = 1`, plus `tau`. It does not
+replace reflectors with `Q` and does not fall back to classical
+Gram–Schmidt (R05). `nw_qr_apply_*` applies `Q` or `Q^H` from the left;
+right apply is `NW_UNSUPPORTED`. On complex types, `NW_TRANS` (without
+conjugate) is `NW_UNSUPPORTED`. `nw_qr_factor_pivoted_*` is
+Businger–Golub column pivoting; `jpiv[j]` is the original column now at
+`j`.
+
+**Least squares.** `nw_lstsq_*` is pivoted QR, not normal equations (R14).
+`m >= n` only; `m < n` is `NW_UNSUPPORTED`. `A` is destroyed. The first
+`n` rows of `B` receive the basic solution (free variables 0). Rank
+deficiency is `NW_RANK_DEFICIENT` with `stats->rank < n` and a solution
+still written. `rtol == 0` uses `max(m, n) * eps * max|R_ii|`.
+
+**SVD.** `nw_svd_*` is one-sided Jacobi on the columns of `A`, not an
+`A^T A` eigensolve (R13). Optional thin `U` (`m × min(m,n)`) and `V`
+(`n × min(m,n)`). Singular values are stored in `s` as real (`imag = 0`
+on complex types). `A` is destroyed. Non-convergence after the sweep cap
+is `NW_NO_CONVERGENCE`. `V` requires workspace of `n × n` scalars.
+
+**Statuses used.** `NW_INVALID_ARGUMENT`, `NW_INVALID_SHAPE`,
+`NW_INSUFFICIENT_WORKSPACE`, `NW_UNSUPPORTED`, `NW_SINGULAR`,
+`NW_NOT_POSITIVE_DEFINITE`, `NW_RANK_DEFICIENT`, `NW_NONFINITE`,
+`NW_NO_CONVERGENCE`. Never success-on-failure (R11).
+
+LDLT, eigen, `pinv`, condition estimates, right `Q` apply, and
+underdetermined (`LQ`) least squares are not in this slice.
