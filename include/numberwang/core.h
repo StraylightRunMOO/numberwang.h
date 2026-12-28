@@ -17,11 +17,14 @@
 extern "C" {
 #endif
 
-/* c32 / c64: two binary32 / binary64 components, not total bit width. */
+/* c32 / c64: two binary32 / binary64 components, not total bit width.
+ * f16 / bf16 are raw IEEE encodings (uint16), not C arithmetic types. */
 typedef sl_complex32 nw_c32;
 typedef sl_complex64 nw_c64;
 typedef sl_f32 nw_f32;
 typedef sl_f64 nw_f64;
+typedef sl_f16_bits nw_f16;
+typedef sl_bf16_bits nw_bf16;
 
 NW_INLINE nw_status nw_mul_size(size_t a, size_t b, size_t *out) {
     if (!out) {
@@ -435,6 +438,74 @@ NW_INLINE int nw_rect_span_overlap(const void *a, size_t a_rows, size_t a_cols,
         return 1;
     }
     return a0 < b0 + b_bytes && b0 < a0 + a_bytes;
+}
+
+/*
+ * Bounding byte-span overlap with independent element sizes.
+ * Used by mixed-precision convert (f16/bf16 vs f32). Negative strides
+ * and overflow are treated as overlapping. Empty or NULL do not overlap.
+ */
+NW_INLINE int nw_rect_byte_span_overlap(const void *a, size_t a_rows, size_t a_cols,
+                                        ptrdiff_t a_rs, ptrdiff_t a_cs, size_t a_elem,
+                                        const void *b, size_t b_rows, size_t b_cols,
+                                        ptrdiff_t b_rs, ptrdiff_t b_cs, size_t b_elem) {
+    size_t a_last = 0;
+    size_t b_last = 0;
+    size_t tmp;
+    uintptr_t a0;
+    uintptr_t b0;
+    uintptr_t a_bytes;
+    uintptr_t b_bytes;
+
+    if (a == NULL || b == NULL || a_elem == 0 || b_elem == 0) {
+        return 0;
+    }
+    if (a_rows == 0 || a_cols == 0 || b_rows == 0 || b_cols == 0) {
+        return 0;
+    }
+    if (a_rs < 0 || a_cs < 0 || b_rs < 0 || b_cs < 0) {
+        return 1;
+    }
+    if (nw_mul_size(a_rows - 1u, (size_t)a_rs, &tmp) != NW_OK) {
+        return 1;
+    }
+    a_last = tmp;
+    if (nw_mul_size(a_cols - 1u, (size_t)a_cs, &tmp) != NW_OK) {
+        return 1;
+    }
+    if (nw_add_size(a_last, tmp, &a_last) != NW_OK) {
+        return 1;
+    }
+    if (nw_add_size(a_last, 1u, &tmp) != NW_OK || nw_mul_size(tmp, a_elem, &tmp) != NW_OK) {
+        return 1;
+    }
+    a_bytes = (uintptr_t)tmp;
+    if (nw_mul_size(b_rows - 1u, (size_t)b_rs, &tmp) != NW_OK) {
+        return 1;
+    }
+    b_last = tmp;
+    if (nw_mul_size(b_cols - 1u, (size_t)b_cs, &tmp) != NW_OK) {
+        return 1;
+    }
+    if (nw_add_size(b_last, tmp, &b_last) != NW_OK) {
+        return 1;
+    }
+    if (nw_add_size(b_last, 1u, &tmp) != NW_OK || nw_mul_size(tmp, b_elem, &tmp) != NW_OK) {
+        return 1;
+    }
+    b_bytes = (uintptr_t)tmp;
+    a0 = (uintptr_t)a;
+    b0 = (uintptr_t)b;
+    if (a_bytes > UINTPTR_MAX - a0 || b_bytes > UINTPTR_MAX - b0) {
+        return 1;
+    }
+    return a0 < b0 + b_bytes && b0 < a0 + a_bytes;
+}
+
+NW_INLINE int nw_strided_byte_span_overlap(const void *a, size_t na, ptrdiff_t sa, size_t a_elem,
+                                           const void *b, size_t nb, ptrdiff_t sb, size_t b_elem) {
+    return nw_rect_byte_span_overlap(a, na, na == 0 ? 0 : 1, sa, 0, a_elem,
+                                     b, nb, nb == 0 ? 0 : 1, sb, 0, b_elem);
 }
 
 #ifdef __cplusplus

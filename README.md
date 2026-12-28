@@ -34,12 +34,13 @@ include/numberwang/
   numberwang.h   umbrella
   config.h       version, attributes, SIMD flags
   status.h       nw_status
-  core.h         checked size arithmetic, nw_c32/c64
-  view.h         const/mutable vec/mat views
+  core.h         checked size arithmetic, nw_c32/c64, nw_f16/bf16 aliases
+  view.h         const/mutable vec/mat views (f32/f64/c32/c64/f16/bf16)
+  convert.h      strided f16/bf16 <-> f32 conversion
   workspace.h    caller-owned bump arena
   backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS, CUDA, LAPACK)
   op.h           trans / uplo / diag / side
-  scalar.h       scalar helpers, c32/c64 arithmetic and transcendentals
+  scalar.h       scalar helpers, f16/bf16 codecs, c32/c64 arithmetic and transcendentals
   blas.h         strided BLAS 1/2/3 (scalar / ISA / optional CBLAS)
   cuda.h         optional compiled CUDA adapter (not in the umbrella)
   linalg.h       dense factorizations (chol, LU, QR, lstsq, SVD)

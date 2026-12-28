@@ -57,6 +57,145 @@ NW_INLINE float nw_max_f32(float a, float b) { return a > b ? a : b; }
 NW_INLINE double nw_min_f64(double a, double b) { return a < b ? a : b; }
 NW_INLINE double nw_max_f64(double a, double b) { return a > b ? a : b; }
 
+NW_INLINE uint32_t nw_f32_to_bits(float x) {
+    uint32_t u;
+    memcpy(&u, &x, sizeof(u));
+    return u;
+}
+
+NW_INLINE float nw_f32_from_bits(uint32_t u) {
+    float x;
+    memcpy(&x, &u, sizeof(x));
+    return x;
+}
+
+NW_INLINE int nw_f16_isnan(nw_f16 h) {
+    return ((h & 0x7c00u) == 0x7c00u) && ((h & 0x03ffu) != 0u);
+}
+
+NW_INLINE int nw_f16_isinf(nw_f16 h) {
+    return (h & 0x7fffu) == 0x7c00u;
+}
+
+NW_INLINE int nw_bf16_isnan(nw_bf16 h) {
+    return ((h & 0x7f80u) == 0x7f80u) && ((h & 0x007fu) != 0u);
+}
+
+NW_INLINE int nw_bf16_isinf(nw_bf16 h) {
+    return (h & 0x7fffu) == 0x7f80u;
+}
+
+/* binary16 <-> binary32. Storage is the IEEE bit pattern, not _Float16.
+ * Round-to-nearest-even, including signed zero, subnormals, Inf, and NaN.
+ * f16->f32 is exact. NaN payloads keep the top 10 fraction bits; a payload
+ * that would collapse to Inf is forced to a NaN. */
+NW_INLINE float nw_f32_from_f16(nw_f16 h) {
+    uint32_t sign = ((uint32_t)h & 0x8000u) << 16;
+    uint32_t exp = ((uint32_t)h >> 10) & 0x1fu;
+    uint32_t mant = (uint32_t)h & 0x3ffu;
+    uint32_t bits;
+    if (exp == 0u) {
+        if (mant == 0u) {
+            bits = sign;
+        } else {
+            exp = 127u - 15u + 1u;
+            while ((mant & 0x400u) == 0u) {
+                mant <<= 1;
+                exp--;
+            }
+            mant &= 0x3ffu;
+            bits = sign | (exp << 23) | (mant << 13);
+        }
+    } else if (exp == 0x1fu) {
+        bits = sign | 0x7f800000u | (mant << 13);
+    } else {
+        bits = sign | ((exp + (127u - 15u)) << 23) | (mant << 13);
+    }
+    return nw_f32_from_bits(bits);
+}
+
+NW_INLINE nw_f16 nw_f16_from_f32(float x) {
+    uint32_t f = nw_f32_to_bits(x);
+    uint32_t sign = (f >> 16) & 0x8000u;
+    uint32_t exp = (f >> 23) & 0xffu;
+    uint32_t mant = f & 0x7fffffu;
+    int32_t e;
+    uint32_t result;
+    uint32_t round_bit;
+    uint32_t sticky;
+    uint32_t sig;
+    int shift;
+
+    if (exp == 255u) {
+        if (mant == 0u) {
+            return (nw_f16)(sign | 0x7c00u);
+        }
+        result = mant >> 13;
+        if (result == 0u) {
+            result = 1u;
+        }
+        return (nw_f16)(sign | 0x7c00u | result);
+    }
+    if (exp == 0u) {
+        return (nw_f16)sign;
+    }
+
+    e = (int32_t)exp - 127 + 15;
+    if (e >= 31) {
+        return (nw_f16)(sign | 0x7c00u);
+    }
+    if (e <= 0) {
+        if (e < -10) {
+            return (nw_f16)sign;
+        }
+        shift = 14 - e;
+        sig = mant | 0x800000u;
+        result = sig >> (unsigned)shift;
+        round_bit = (sig >> (unsigned)(shift - 1)) & 1u;
+        sticky = (sig & ((1u << (unsigned)(shift - 1)) - 1u)) != 0u;
+        if (round_bit && (sticky || (result & 1u))) {
+            result += 1u;
+        }
+        return (nw_f16)(sign | result);
+    }
+
+    result = mant >> 13;
+    round_bit = (mant >> 12) & 1u;
+    sticky = (mant & 0xfffu) != 0u;
+    if (round_bit && (sticky || (result & 1u))) {
+        result += 1u;
+    }
+    if (result == 0x400u) {
+        result = 0u;
+        e += 1;
+        if (e >= 31) {
+            return (nw_f16)(sign | 0x7c00u);
+        }
+    }
+    return (nw_f16)(sign | ((uint32_t)e << 10) | result);
+}
+
+/* bfloat16 <-> binary32. Decode pads 16 zero bits. Encode is IEEE
+ * round-to-nearest-even on the discarded 16 bits; NaNs stay NaNs. */
+NW_INLINE float nw_f32_from_bf16(nw_bf16 h) {
+    return nw_f32_from_bits(((uint32_t)h) << 16);
+}
+
+NW_INLINE nw_bf16 nw_bf16_from_f32(float x) {
+    uint32_t u = nw_f32_to_bits(x);
+    uint32_t rounding_bias;
+    if ((u & 0x7f800000u) == 0x7f800000u && (u & 0x007fffffu) != 0u) {
+        uint32_t nan_bits = u >> 16;
+        if ((nan_bits & 0x007fu) == 0u) {
+            nan_bits |= 1u;
+        }
+        return (nw_bf16)nan_bits;
+    }
+    rounding_bias = 0x7fffu + ((u >> 16) & 1u);
+    u += rounding_bias;
+    return (nw_bf16)(u >> 16);
+}
+
 NW_INLINE nw_c32 nw_c32_make(float re, float im) {
     nw_c32 z;
     z.re = re;

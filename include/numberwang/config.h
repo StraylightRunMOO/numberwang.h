@@ -68,6 +68,18 @@ extern "C" {
 #  define NW_HAS_FMA 0
 #endif
 
+#if NW_ARCH_X86 && defined(__F16C__)
+#  define NW_HAS_F16C 1
+#else
+#  define NW_HAS_F16C 0
+#endif
+
+#if NW_HAS_NEON && defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)
+#  define NW_HAS_NEON_F16 1
+#else
+#  define NW_HAS_NEON_F16 0
+#endif
+
 #if NW_HAS_AVX512
 #  define NW_SIMD_WIDTH_F32 16
 #  define NW_SIMD_WIDTH_F64 8

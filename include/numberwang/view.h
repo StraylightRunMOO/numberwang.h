@@ -31,6 +31,14 @@ extern "C" {
 #define NW_SFX c64
 #include "detail/view_gen.h"
 
+#define NW_SCALAR nw_f16
+#define NW_SFX f16
+#include "detail/view_gen.h"
+
+#define NW_SCALAR nw_bf16
+#define NW_SFX bf16
+#include "detail/view_gen.h"
+
 #ifdef __cplusplus
 }
 #endif

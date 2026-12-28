@@ -21,6 +21,7 @@
 #include "core.h"
 #include "scalar.h"
 #include "view.h"
+#include "convert.h"
 #include "workspace.h"
 #include "backend.h"
 #include "op.h"

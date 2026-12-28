@@ -34,6 +34,7 @@
 int test_status(void);
 int test_core(void);
 int test_view(void);
+int test_convert(void);
 int test_workspace(void);
 int test_backend(void);
 int test_blas(void);

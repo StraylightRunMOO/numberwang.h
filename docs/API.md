@@ -4,7 +4,11 @@ Numberwang public API by module.
 
 See [contracts.md](contracts.md) and the headers under `include/numberwang/`.
 Complex elementary functions live in `scalar.h` (`nw_c64_exp`, `nw_c32_sqrt`,
-`nw_c64_arg`, ...; D023).
+`nw_c64_arg`, ...; D023). FP16/BF16 storage codecs live there too
+(`nw_f16_from_f32`, `nw_f32_from_f16`, `nw_bf16_from_f32`,
+`nw_f32_from_bf16`; D029). Strided convert lives in `convert.h`
+(`nw_convert_f16_to_f32`, `nw_convert_mat_bf16_to_f32`, ...).
+`nw_f16` / `nw_bf16` are `uint16_t` encodings with views in `view.h`.
 P2 BLAS lives in `include/numberwang/blas.h` (`nw_gemm_f32`, `nw_trsm_c64`, ...).
 P3 factorizations live in `include/numberwang/linalg.h` (`nw_chol_factor_f32`,
 `nw_lu_solve_c64`, `nw_qr_factor_f64`, `nw_lstsq_f32`, `nw_svd_c32`, ...).

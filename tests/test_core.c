@@ -65,6 +65,8 @@ int test_core(void) {
 
     ASSERT(sizeof(nw_c32) == 8);
     ASSERT(sizeof(nw_c64) == 16);
+    ASSERT(sizeof(nw_f16) == 2);
+    ASSERT(sizeof(nw_bf16) == 2);
 
     {
         float buf[16];
@@ -83,6 +85,13 @@ int test_core(void) {
         ASSERT(nw_strided_overlap(buf, 4, 6, buf + 2, 3, 4, sizeof(float)));
         ASSERT(!nw_rect_span_overlap(buf, 2, 2, 4, 1, buf + 8, 2, 2, 4, 1, sizeof(float)));
         ASSERT(nw_rect_span_overlap(buf, 2, 3, 3, 1, buf, 2, 3, 3, 1, sizeof(float)));
+        ASSERT(nw_strided_byte_span_overlap(buf, 4, 1, 2, buf, 2, 1, 4));
+        ASSERT(!nw_strided_byte_span_overlap(buf, 4, 1, 2, (const char *)buf + 8, 2, 1, 4));
+        ASSERT(nw_strided_byte_span_overlap(buf, 4, 1, 2, (const char *)buf + 6, 1, 1, 4));
+        ASSERT(!nw_rect_byte_span_overlap(buf, 2, 2, 4, 1, 2,
+                                         (const char *)buf + 16, 2, 2, 4, 1, 4));
+        ASSERT(nw_rect_byte_span_overlap(buf, 2, 2, 4, 1, 4,
+                                        buf, 2, 2, 4, 1, 2));
     }
 
     {

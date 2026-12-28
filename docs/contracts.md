@@ -17,10 +17,23 @@ failure-state guarantees.
 
 ## Precision
 
-`f32` / `f64` / `c32` / `c64`. `c32` is two binary32 components, `c64` two
-binary64. Public ABI uses `nw_c32` / `nw_c64` (`sl_complex32` / `sl_complex64`).
-Do not assume C complex or `std::complex` layout. Binary32/binary64 properties
-are required only for features that need them (`number_abi.h` already checks).
+`f32` / `f64` / `c32` / `c64` are arithmetic precisions. `c32` is two binary32
+components, `c64` two binary64. Public ABI uses `nw_c32` / `nw_c64`
+(`sl_complex32` / `sl_complex64`). Do not assume C complex or `std::complex`
+layout. Binary32/binary64 properties are required only for features that need
+them (`number_abi.h` already checks).
+
+`nw_f16` / `nw_bf16` are storage encodings (`sl_f16_bits` / `sl_bf16_bits`,
+raw `uint16_t` IEEE bit patterns). They are not C arithmetic types and are
+not `_Float16` / `__fp16`. Views exist so mapped weights can be addressed.
+Scalar codecs `nw_f16_from_f32` / `nw_f32_from_f16` /
+`nw_bf16_from_f32` / `nw_f32_from_bf16` use IEEE round-to-nearest-even,
+including signed zero, subnormals, Inf, and NaN. Strided convert lives in
+`convert.h` (`nw_convert_f16_to_f32`, `nw_convert_mat_bf16_to_f32`, ...):
+empty is a no-op, shape mismatch is `NW_INVALID_SHAPE`, overlapping byte
+spans are `NW_INVALID_ARGUMENT`, no hidden allocation. BLAS, factorizations,
+and GEMV/GEMM stay f32/f64/c32/c64 (D029). Fused dequant+GEMM and integer
+quant stay later.
 
 **Complex elementary functions.** `nw_c32_arg` / `nw_c64_arg`, `sqrt`, `exp`,
 `log`, `sin`, `cos`, `pow` follow the C library principal branch, including
@@ -68,7 +81,8 @@ allocator. Alignment is a power of two.
 ## Backend
 
 `nw_backend_info` is versioned (`NW_BACKEND_ABI_VERSION`, `struct_size`).
-`nw_backend_scalar_info` reports the reference algorithm caps.
+`nw_backend_scalar_info` reports the reference algorithm caps, including
+`NW_CAP_F16` / `NW_CAP_BF16` for storage conversion (D029).
 `nw_backend_active_info` ORs compile-time `NW_CAP_ISA` / `NW_CAP_CBLAS`
 and names the preferred kind (D016). Strict CBLAS (`NW_BLAS_BACKEND=
 NW_BLAS_CBLAS`) returns `NW_UNSUPPORTED` when a view is not

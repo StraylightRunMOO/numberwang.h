@@ -7,6 +7,7 @@ int main(void) {
     rc |= test_status();
     rc |= test_core();
     rc |= test_view();
+    rc |= test_convert();
     rc |= test_workspace();
     rc |= test_backend();
     rc |= test_blas();

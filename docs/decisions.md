@@ -465,5 +465,26 @@ to the flop cube). Strict CBLAS and the cutoff value 4 are
 unchanged. Transformer-shaped skinny sizes are in `wangbench`;
 retuning 4 is a later decision.
 
-FP16/BF16, integer quant, fused dequant, LoRA, GGML/storage (D006),
-and a 0.1 tag stay later.
+Integer quant, fused dequant, LoRA, GGML/storage (D006), and a 0.1 tag
+stay later.
+
+## D029 — FP16/BF16 storage and conversion
+
+Numberwang adds storage views and conversion on top of the frozen ABI
+dtype IDs (`SL_DTYPE_F16=12`, `SL_DTYPE_BF16=13`). `nw_f16` / `nw_bf16`
+alias `sl_f16_bits` / `sl_bf16_bits`. They are raw 16-bit encodings, not
+arithmetic types and not `_Float16`.
+
+Scalar codecs in `scalar.h` convert to/from binary32 with IEEE
+round-to-nearest-even (signed zero, subnormals, Inf, NaN). `view.h`
+instantiates f16/bf16 views via `view_gen.h`. `convert.h` converts
+strided vectors and matrices (`nw_convert_f16_to_f32` and siblings);
+unit-stride f16↔f32 may use NEON FP16 (`__ARM_FEATURE_FP16_VECTOR_ARITHMETIC`)
+or x86 F16C (`__F16C__`). BF16 convert is scalar (no ARMv8.6 BF16 on Orin).
+Overlapping byte spans are rejected. No hidden allocation.
+
+Capability bits `NW_CAP_F16` / `NW_CAP_BF16` are always set. Layouts and
+dtype IDs in `number_abi.h` are unchanged. There is no f16 GEMM/GEMV, no
+CUDA half, no INT8/INT4, and no fused dequant (those stay P2–P5).
+Weights stay f16/bf16 in Ballast pages; Numberwang converts into caller
+f32 views for existing GEMV/GEMM.

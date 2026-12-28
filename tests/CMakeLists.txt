@@ -3,6 +3,7 @@ add_executable(numberwang_test
     test_status.c
     test_core.c
     test_view.c
+    test_convert.c
     test_workspace.c
     test_backend.c
     test_blas.c
@@ -22,6 +23,10 @@ add_test(NAME numberwang_unit COMMAND numberwang_test)
 add_executable(numberwang_view_only test_view_only.c)
 target_link_libraries(numberwang_view_only PRIVATE numberwang_internal)
 add_test(NAME numberwang_view_only COMMAND numberwang_view_only)
+
+add_executable(numberwang_convert_only test_convert_only.c)
+target_link_libraries(numberwang_convert_only PRIVATE numberwang_internal)
+add_test(NAME numberwang_convert_only COMMAND numberwang_convert_only)
 
 add_executable(numberwang_blas_only test_blas_only.c)
 target_link_libraries(numberwang_blas_only PRIVATE numberwang_internal)

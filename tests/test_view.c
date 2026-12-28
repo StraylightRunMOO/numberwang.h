@@ -109,6 +109,30 @@ int test_view(void) {
     ASSERT_NEAR(nw_mat_c32_get(&cm, 1, 1).re, 7.0f, 0);
     ASSERT_NEAR(nw_mat_c32_get(&cm, 1, 1).im, 8.0f, 0);
 
+    {
+        nw_f16 hbuf[6];
+        nw_bf16 bbuf[4];
+        nw_mat_f16 hm;
+        nw_vec_bf16 bv;
+        hbuf[0] = nw_f16_from_f32(1.0f);
+        hbuf[1] = nw_f16_from_f32(2.0f);
+        hbuf[2] = nw_f16_from_f32(3.0f);
+        hbuf[3] = nw_f16_from_f32(4.0f);
+        hbuf[4] = nw_f16_from_f32(5.0f);
+        hbuf[5] = nw_f16_from_f32(6.0f);
+        ASSERT_EQ_STATUS(nw_mat_f16_from_rowmajor(&hm, hbuf, 2, 3), NW_OK);
+        ASSERT(hm.rs == 3 && hm.cs == 1);
+        ASSERT_NEAR(nw_f32_from_f16(nw_mat_f16_get(&hm, 1, 2)), 6.0f, 0);
+        nw_mat_f16_set(&hm, 0, 1, nw_f16_from_f32(-1.0f));
+        ASSERT_NEAR(nw_f32_from_f16(hbuf[1]), -1.0f, 0);
+        bbuf[0] = nw_bf16_from_f32(1.0f);
+        bbuf[1] = nw_bf16_from_f32(2.0f);
+        bbuf[2] = nw_bf16_from_f32(3.0f);
+        bbuf[3] = nw_bf16_from_f32(4.0f);
+        ASSERT_EQ_STATUS(nw_vec_bf16_from_span(&bv, bbuf, 4), NW_OK);
+        ASSERT_NEAR(nw_f32_from_bf16(nw_vec_bf16_get(&bv, 3)), 4.0f, 0);
+    }
+
     (void)ca;
     printf("PASS test_view\n");
     return 0;
