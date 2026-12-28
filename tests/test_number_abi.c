@@ -1,5 +1,5 @@
-#include "mathbits/number_abi.h"
-#include "mathbits/mathbits.h"
+#include "numberwang/number_abi.h"
+#include "numberwang/numberwang.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -32,6 +32,8 @@ int main(void) {
     for(k=0;k<(mb_dtype)(sizeof(sizes)/sizeof(sizes[0]));++k)
         CHECK(mb_dtype_size(k)==sizes[k]);
     CHECK(mb_dtype_size(UINT32_MAX)==0);
-    puts("mathbits ABI v1: layout and stable dtype IDs passed");
+    CHECK(sizeof(nw_c32)==sizeof(mb_complex32));
+    CHECK(sizeof(nw_c64)==sizeof(mb_complex64));
+    puts("numberwang ABI v1: layout and stable dtype IDs passed");
     return 0;
 }

@@ -1,47 +1,49 @@
-# mathbits
+# numberwang
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Standard](https://img.shields.io/badge/C-11-blue.svg)](https://en.wikipedia.org/wiki/C11_(C_standard_revision))
 
-Header-only C11 dense linear algebra: fixed-size vectors and matrices generated like [swizz.h](https://github.com/StraylightRunMOO/swizz.h), dynamic views, small-to-medium GEMM, factorizations, a practical dense MLP, and geometry types that match [lagrange](https://github.com/kevinfling/lagrange).
+Header-only C11 numerical substrate: checked views, caller-owned workspace,
+explicit precision, no hidden hot-path allocation. It replaces experimental
+mathbits. The API is not compatible.
 
-It is the shared numeric substrate for the StraylightRunMOO / NotoriousLOB stack. It is not a BLAS, not SIGMA, and not Eigen.
+https://github.com/StraylightRunMOO/numberwang.h
+
+The GitHub remote may still be `StraylightRunMOO/mathbits` until the repository
+is renamed.
 
 ## Quick start
 
 ```c
-#define MATHBITS_IMPLEMENTATION   /* exactly one TU */
-#include "mathbits/mathbits.h"
+#define NW_IMPLEMENTATION   /* exactly one TU */
+#include "numberwang/numberwang.h"
 
 int main(void) {
-    vec3f a = vec3f_new(1.0f, 2.0f, 3.0f);
-    vec3f n = vec3f_normalize(a);
-    mat3f R = mat3f_identity();
-    vec3f b = mat3f_mul_vec(R, n);
-    (void)b;
+    float buf[6] = {1, 2, 3, 4, 5, 6};
+    nw_mat_f32 a, at;
+    if (nw_mat_f32_from_rowmajor(&a, buf, 2, 3) != NW_THATS_NUMBERWANG) {
+        return 1;
+    }
+    (void)nw_mat_f32_transpose(&a, &at);
     return 0;
 }
 ```
 
-Include only what you need: `"mathbits/vec.h"` is a complete vector API.
+Include only what you need: `"numberwang/view.h"` is a complete view API.
 
 ## Layout
 
 ```
-include/mathbits/
-  mathbits.h     umbrella
-  config.h       SIMD, alignment, attributes
-  alloc.h        vtable; optional memento
-  num.h          scalars
-  vec.h          fixed + views
-  mat.h          views, gemv, gemm
-  linalg.h       Cholesky, QR, SVD, lstsq
-  tensor.h       rank ≥ 3 views
-  nn.h           dense sequential inference
-  geometry.h     quat, rigid, AABB, integrators
-  optim.h        GD, L-BFGS
-  mat/           sparse, adjacency, transition
-  samplers/      Gibbs, Metropolis-Hastings
+include/numberwang/
+  numberwang.h   umbrella
+  config.h       version, attributes, SIMD flags
+  status.h       nw_status
+  core.h         checked size arithmetic, nw_c32/c64
+  view.h         const/mutable vec/mat views
+  workspace.h    caller-owned bump arena
+  backend.h      capability bits (scalar)
+  scalar.h       scalar helpers
+  number_abi.h   frozen Straylight storage ABI v1 (mb_*)
 ```
 
 ## Build
@@ -50,107 +52,35 @@ include/mathbits/
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/examples/ex_mlp
-./build/benchmarks/mathbits_bench
+./build/examples/ex_basic
+./build/benchmarks/wangbench
 ```
 
 | Option | Default | Role |
 |---|---|---|
-| `MATHBITS_BUILD_TESTS` | ON | unit tests |
-| `MATHBITS_BUILD_BENCHMARKS` | ON | gemm / vec3 benches |
-| `MATHBITS_BUILD_EXAMPLES` | ON | `ex_basic`, `ex_mlp` |
-| `MATHBITS_ENABLE_NATIVE` | ON | `-march=native` on tests/benches only |
-| `MATHBITS_SANITIZE` | off | `address,undefined` or `thread` |
-| `MATHBITS_USE_MEMENTO` | OFF | FetchContent memento v3.0.0 |
-| `MATHBITS_MEMENTO_SOURCE` | | local memento tree |
+| `NUMBERWANG_BUILD_TESTS` | ON | unit tests |
+| `NUMBERWANG_BUILD_BENCHMARKS` | ON | wangbench |
+| `NUMBERWANG_BUILD_EXAMPLES` | ON | `ex_basic` |
+| `NUMBERWANG_ENABLE_NATIVE` | ON | host CPU flags on tests/benches only |
+| `NUMBERWANG_SANITIZE` | off | `address,undefined` or `thread` |
+| `NUMBERWANG_MEMENTO_SOURCE` | | local memento include path; no network fetch |
 
-The public `mathbits` INTERFACE target does not leak warning or native flags. Those sit on `mathbits_internal`.
+The public `numberwang` INTERFACE target does not leak warning or native flags.
 
 ```cmake
-add_subdirectory(mathbits)
-target_link_libraries(app PRIVATE mathbits::mathbits)
+add_subdirectory(numberwang)
+target_link_libraries(app PRIVATE numberwang::numberwang)
 ```
 
-## Memory and SIMD
+## Status
 
-Views (`vec_view`, `mat_view`) never allocate. `*_alloc` uses the current allocator (malloc, or memento when enabled). Multi-step algorithms write into caller storage plus optional scratch.
+P0 contracts and P1 views/workspace are in tree. Dense BLAS (P2) and
+factorizations (P3) are next. Geometry, AD, ODE, and optimization come after
+those gates. See [docs/roadmap.md](docs/roadmap.md).
 
-```c
-#define MATHBITS_USE_MEMENTO
-#include "memento.h"
-#include "mathbits/alloc.h"
-
-memento_init();
-mathbits_allocator_t a = mathbits_memento_allocator(memento_thread_heap_get());
-mathbits_set_alloc(&a);
-```
-
-SIMD is compile-time: AVX2+FMA, AVX-512, or NEON, with a scalar path always present. Tiny 2×2 / 3×3 / 4×4 kernels are fully unrolled.
-
-On this aarch64 host (clang 22, `-mcpu=native`), `mathbits_bench` reported about 10 GFLOP/s on 64×64 and 128×128 `sgemm`.
-
-## Siblings
-
-| Library | Relationship |
-|---|---|
-| [memento](https://github.com/StraylightRunMOO/memento) | optional allocator |
-| [suspenders.h](https://github.com/StraylightRunMOO/suspenders.h) | examples only; core is single-threaded |
-| [SIGMA](https://github.com/StraylightRunMOO/SIGMA) | distributions / PRNG stay there |
-| [lagrange](https://github.com/kevinfling/lagrange) | `vec3f` / `quat_f` layout-compatible |
-| tensio, Notorious-FFT, noize | consume `vec_view` / `tensor_view` |
-
-A later C++ facade will wrap these kernels for common Eigen usage. The C API is the source of truth.
+Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
+this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.
 
 ## License
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Straylight Run MOO.
-
-## Shared numeric ABI
-
-The dependency-free [number_abi.h](include/mathbits/number_abi.h) defines the
-Straylight numeric storage ABI v1 (C99/C11): fixed-width scalar and wide
-integer types, binary32/binary64 complex numbers, reduced rational and
-fixed-point storage, raw binary16/bfloat16 bits, and stable dtype IDs.
-The Mathbits umbrella header includes it. Other single-header consumers
-can embed the exact same definition. See [the ABI contract](docs/NUMBER_ABI.md)
-for layout, interoperability, versioning, and migration guidance.
-
-## Complex arithmetic
-
-`mathbits/complex_ops.h` operates on the existing `mb_complex32` and
-`mb_complex64` storage types. Define MATHBITS_IMPLEMENTATION once as usual.
-Functions `mb_c32_*` and `mb_c64_*` cover add, subtract, multiply, divide,
-conjugation, magnitude, phase, square root, exponential, logarithm, sine,
-cosine and power. The C implementation uses standard complex operations and
-libm (principal branches; IEEE signed zeros); no complex C type appears in
-the public ABI. Compiler/libm accuracy and range behavior are not independent
-Mathbits guarantees. No allocation.
-
-### Physical storage descriptors
-
-`mathbits/storage.h` distinguishes logical scalar dtype from physical codec,
-block width, bytes per block and alignment. Checked row/span helpers reject
-partial quantization blocks and integer overflow. Native storage ABI v1 is
-unchanged. A borrowed buffer descriptor records address space and physical
-memory-pool identity (unknown = zero), without owning device memory.
-
-Optional `mathbits/storage_ggml.h` queries GGML's block sizes for supported
-scalar/Q/K formats and keeps GGML's enum IDs isolated from our dtype IDs.
-This is metadata, not a numerical kernel or permission to cast packed values
-to scalar arrays. Device placement and allocation policy live in consumers.
-
-### Physical storage metadata
-
-`mathbits/storage.h` separates logical dtype from physical block codec,
-block width/bytes and base alignment. Checked row/span helpers reject
-partial quantization blocks and overflow. `mb_buffer_ref` describes borrowed
-host/device/shared storage with an optional physical memory pool identity;
-it does not allocate, move data or imply host accessibility. Descriptors
-are in-process metadata, not a persistent ABI/wire format.
-
-The optional C11 `mathbits/storage_ggml.h` adapter queries the selected
-GGML type's block width and byte size for an initial scalar/Q/K allowlist.
-Quantized blocks have logical F32 values, not native F32 storage.
-The backend must supply alignment and separately check operation support.
-GGML enum IDs remain in their own namespace. Header compatibility checked
-against GGML commit `1b7fc2e968acd728a254926a97e673ce375e0942`.

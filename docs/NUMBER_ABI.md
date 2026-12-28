@@ -1,11 +1,12 @@
 # Straylight numeric storage ABI — revision 1
 
 The normative definitions live in
-[`include/mathbits/number_abi.h`](../include/mathbits/number_abi.h). It is the
+[`include/numberwang/number_abi.h`](../include/numberwang/number_abi.h). It is the
 dependency-free C99/C11 header for numerical storage types shared across the
-Straylight C libraries. C++ clients may include it as well. Mathbits' umbrella
+Straylight C libraries. C++ clients may include it as well. Numberwang's umbrella
 header includes it; other single-header libraries may embed an identical copy
-with its guard, version check, and MIT license intact.
+with its guard, version check, and MIT license intact. ABI v1 keeps the `mb_*`
+prefix and `MATHBITS_NUMBER_ABI_*` macros.
 
 ## Scalar and aggregate storage
 
@@ -91,8 +92,8 @@ Q data as ordinary integers numerically or mix differently scaled samples.
 ## Migration
 
 - **Radix:** canonical ABI types for complex codec and reduced ratio output.
-- **Mathbits:** include the contract; future complex and wider arithmetic
-  should use the shared types.
+- **Numberwang:** include the contract; `nw_c32` / `nw_c64` alias the shared
+  complex storage types.
 - **Reckon:** add typed registers and opcodes, retaining the current f64
   register ABI until the typed version is ready.
 - **Hogshead:** use field-wise conversion from its current scale/offset
