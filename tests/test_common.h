@@ -44,5 +44,6 @@ int test_ode(void);
 int test_funm(void);
 int test_krylov(void);
 int test_optim(void);
+int test_isa(void);
 
 #endif

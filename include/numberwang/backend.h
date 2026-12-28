@@ -3,7 +3,7 @@
  * Versioned backend capability contract. Scalar reference BLAS (P2),
  * dense factorizations (P3), geometry (P4), differentiation (P5),
  * ODE integration (P6), matrix functions / Krylov (P7), and
- * optimization (P8).
+ * optimization (P8). P9 adds ISA and optional CBLAS capability bits.
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT
@@ -21,8 +21,21 @@ extern "C" {
 #define NW_BACKEND_ABI_VERSION 1u
 
 typedef enum {
-    NW_BACKEND_SCALAR = 1
+    NW_BACKEND_SCALAR = 1,
+    NW_BACKEND_ISA = 2,
+    NW_BACKEND_CBLAS = 3,
+    NW_BACKEND_LAPACK = 4,
+    NW_BACKEND_CUDA = 5
 } nw_backend_kind;
+
+/* Compile-time BLAS dispatch. These are macros so #if can see them. */
+#define NW_BLAS_AUTO   0
+#define NW_BLAS_SCALAR 1
+#define NW_BLAS_ISA    2
+#define NW_BLAS_CBLAS  3
+#ifndef NW_BLAS_BACKEND
+#  define NW_BLAS_BACKEND NW_BLAS_AUTO
+#endif
 
 enum {
     NW_CAP_F32 = 1u << 0,
@@ -38,7 +51,9 @@ enum {
     NW_CAP_ODE = 1u << 10,
     NW_CAP_FUNM = 1u << 11,
     NW_CAP_KRYLOV = 1u << 12,
-    NW_CAP_OPTIM = 1u << 13
+    NW_CAP_OPTIM = 1u << 13,
+    NW_CAP_ISA = 1u << 14,
+    NW_CAP_CBLAS = 1u << 15
 };
 
 typedef struct {
@@ -61,6 +76,38 @@ NW_INLINE nw_backend_info nw_backend_scalar_info(void) {
     info.struct_size = (uint32_t)sizeof(nw_backend_info);
     info.kind = (uint32_t)NW_BACKEND_SCALAR;
     info.caps = nw_backend_scalar_caps();
+    return info;
+}
+
+NW_INLINE uint32_t nw_backend_active_caps(void) {
+    uint32_t caps = nw_backend_scalar_caps();
+#if NW_HAS_NEON || NW_HAS_AVX2
+    caps |= NW_CAP_ISA;
+#endif
+#ifdef NW_HAVE_CBLAS
+    caps |= NW_CAP_CBLAS;
+#endif
+    return caps;
+}
+
+NW_INLINE nw_backend_info nw_backend_active_info(void) {
+    nw_backend_info info;
+    info.abi_version = NW_BACKEND_ABI_VERSION;
+    info.struct_size = (uint32_t)sizeof(nw_backend_info);
+    info.caps = nw_backend_active_caps();
+#if NW_BLAS_BACKEND == NW_BLAS_CBLAS
+    info.kind = (uint32_t)NW_BACKEND_CBLAS;
+#elif NW_BLAS_BACKEND == NW_BLAS_ISA
+    info.kind = (uint32_t)NW_BACKEND_ISA;
+#elif NW_BLAS_BACKEND == NW_BLAS_SCALAR
+    info.kind = (uint32_t)NW_BACKEND_SCALAR;
+#elif defined(NW_HAVE_CBLAS)
+    info.kind = (uint32_t)NW_BACKEND_CBLAS;
+#elif NW_HAS_NEON || NW_HAS_AVX2
+    info.kind = (uint32_t)NW_BACKEND_ISA;
+#else
+    info.kind = (uint32_t)NW_BACKEND_SCALAR;
+#endif
     return info;
 }
 

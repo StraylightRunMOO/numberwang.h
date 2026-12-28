@@ -72,6 +72,9 @@ _CPack_Packages/
 # FetchContent / dep build caches if created in-tree
 _deps/
 
+# CTest junk if invoked from the source tree
+Testing/
+
 # Local scratch
 old/
 local/

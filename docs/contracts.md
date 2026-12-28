@@ -1,4 +1,4 @@
-# Numberwang contracts (P0–P8)
+# Numberwang contracts (P0–P9)
 
 Normative for implementation. Public APIs document purpose, shape, precision,
 ownership, lifetime, alignment, aliasing, errors, thread safety, and
@@ -64,7 +64,12 @@ allocator. Alignment is a power of two.
 ## Backend
 
 `nw_backend_info` is versioned (`NW_BACKEND_ABI_VERSION`, `struct_size`).
-P0 ships scalar capability bits only. No silent fallback.
+`nw_backend_scalar_info` reports the reference algorithm caps.
+`nw_backend_active_info` ORs compile-time `NW_CAP_ISA` / `NW_CAP_CBLAS`
+and names the preferred kind (D016). Strict CBLAS (`NW_BLAS_BACKEND=
+NW_BLAS_CBLAS`) returns `NW_UNSUPPORTED` when a view is not
+BLAS-representable. AUTO falls back to ISA then scalar. No silent
+fallback off a requested CBLAS backend. CUDA stays later.
 
 ## Thread safety
 
@@ -107,7 +112,8 @@ may partially overwrite `B`/`x` before returning `NW_SINGULAR` or
 write `0`.
 
 `beta==0` does not read the output. `alpha==0` does not read `A`/`x`/`B` for
-the product term. No kernel allocates.
+the product term. Scalar and ISA kernels do not allocate. Optional CBLAS
+may allocate inside the provider.
 
 ## Dense factorizations (P3)
 

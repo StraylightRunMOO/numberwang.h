@@ -17,3 +17,5 @@ P7 matrix functions live in `include/numberwang/funm.h` (`nw_expm_f32`,
 (`nw_cg_f64`, `nw_gmres_mat_f32`, `nw_expmv_f64`, ...).
 P8 optimization lives in `include/numberwang/optim.h` (`nw_optim_gd_f32`,
 `nw_optim_lbfgs_f64`, `nw_optim_lm_f32`, ...).
+P9 dispatch lives in `backend.h` / `blas.h` (`nw_backend_active_info`,
+`NW_CAP_ISA`, `NW_CAP_CBLAS`, `NUMBERWANG_CBLAS`).

@@ -153,3 +153,32 @@ rejected step or a non-PD factor and falls on an accepted decrease of
 mathbits `optim_gd` / `optim_lbfgs` hid malloc and returned success on
 the iteration cap; `optim_lm` was a stub that returned 0. Those are
 gone.
+
+## D016 — Backend dispatch (P9A–C)
+
+Scalar C11 remains the semantic reference (D009). Public `nw_*` BLAS
+validates the view contract first, then dispatches:
+
+- `NW_BLAS_AUTO` (default): official CBLAS if `NW_HAVE_CBLAS`, the
+  layout is BLAS-contiguous (or BLAS1 with positive `inc`), and the
+  problem is large enough (`NW_CBLAS_VEC_MIN` / `NW_CBLAS_GEMM_MIN`),
+  else ISA (NEON / AVX2) for unit-stride real kernels, else scalar.
+- `NW_BLAS_BACKEND=NW_BLAS_SCALAR`: scalar loops only.
+- `NW_BLAS_BACKEND=NW_BLAS_ISA`: ISA then scalar.
+- `NW_BLAS_BACKEND=NW_BLAS_CBLAS`: CBLAS or `NW_UNSUPPORTED`. No
+  silent fallback.
+
+CBLAS uses `<cblas.h>` from the provider (R09). Numberwang never
+hand-declares `cblas_*` and never calls `openblas_set_num_threads` /
+`goto_set_num_threads`. External libraries may allocate internally;
+scalar and ISA paths do not. LP64 `blasint` conversion is checked;
+oversized dimensions skip CBLAS (AUTO) or return `NW_UNSUPPORTED`
+(strict CBLAS).
+
+ISA kernels are compiled only when the compiler already defines the
+ISA (`__ARM_NEON` / `__AVX2__`). Unaligned loads. No overreads.
+FMA is used when `__FMA__` or `__ARM_FEATURE_FMA` is set; results
+match the scalar contract within the documented BLAS tolerances.
+
+CUDA / cuBLAS, LAPACK, AVX-512, SIMD geometry, and packing scratch
+stay later P9 slices. The default build stays offline.

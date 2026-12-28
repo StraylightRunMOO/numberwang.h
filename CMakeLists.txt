@@ -18,6 +18,7 @@ set(NUMBERWANG_SANITIZE "off" CACHE STRING
     "Sanitizer: off, address,undefined, or thread")
 set(NUMBERWANG_MEMENTO_SOURCE "" CACHE PATH
     "Optional local memento tree for a future adapter. Empty = disabled.")
+option(NUMBERWANG_CBLAS "Link system CBLAS via official cblas.h (R09)" OFF)
 
 add_library(numberwang INTERFACE)
 add_library(numberwang::numberwang ALIAS numberwang)
@@ -37,6 +38,40 @@ if(NUMBERWANG_MEMENTO_SOURCE)
     endif()
     target_include_directories(numberwang SYSTEM INTERFACE
         "${NUMBERWANG_MEMENTO_SOURCE}/include")
+endif()
+
+# Optional CBLAS. Official headers only; no hand-written prototypes (R09).
+# Offline default is off. Provider thread counts are never mutated.
+if(NUMBERWANG_CBLAS)
+    find_package(PkgConfig QUIET)
+    set(_nw_cblas_ok FALSE)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(NW_PC_CBLAS QUIET openblas)
+        if(NW_PC_CBLAS_FOUND)
+            target_include_directories(numberwang INTERFACE ${NW_PC_CBLAS_INCLUDE_DIRS})
+            if(NW_PC_CBLAS_LIBRARY_DIRS)
+                target_link_directories(numberwang INTERFACE ${NW_PC_CBLAS_LIBRARY_DIRS})
+            endif()
+            target_link_libraries(numberwang INTERFACE ${NW_PC_CBLAS_LIBRARIES})
+            set(_nw_cblas_ok TRUE)
+        endif()
+    endif()
+    if(NOT _nw_cblas_ok)
+        find_path(NUMBERWANG_CBLAS_INCLUDE_DIR cblas.h
+            PATHS /usr/include /usr/include/openblas
+                  /usr/include/aarch64-linux-gnu
+                  /usr/include/x86_64-linux-gnu
+            PATH_SUFFIXES openblas openblas-pthread)
+        find_library(NUMBERWANG_CBLAS_LIBRARY NAMES openblas cblas blas)
+        if(NOT NUMBERWANG_CBLAS_INCLUDE_DIR OR NOT NUMBERWANG_CBLAS_LIBRARY)
+            message(FATAL_ERROR
+                "NUMBERWANG_CBLAS=ON but cblas.h / CBLAS library were not found")
+        endif()
+        target_include_directories(numberwang INTERFACE
+            ${NUMBERWANG_CBLAS_INCLUDE_DIR})
+        target_link_libraries(numberwang INTERFACE ${NUMBERWANG_CBLAS_LIBRARY})
+    endif()
+    target_compile_definitions(numberwang INTERFACE NW_HAVE_CBLAS=1)
 endif()
 
 # Internal flags — tests/examples/benches only. Never on the public target.
@@ -106,5 +141,6 @@ message(STATUS "  benchmarks:  ${NUMBERWANG_BUILD_BENCHMARKS}")
 message(STATUS "  examples:    ${NUMBERWANG_BUILD_EXAMPLES}")
 message(STATUS "  native:      ${NUMBERWANG_ENABLE_NATIVE}")
 message(STATUS "  sanitizer:   ${NUMBERWANG_SANITIZE}")
+message(STATUS "  cblas:       ${NUMBERWANG_CBLAS}")
 message(STATUS "  processor:   ${CMAKE_SYSTEM_PROCESSOR}")
 message(STATUS "")

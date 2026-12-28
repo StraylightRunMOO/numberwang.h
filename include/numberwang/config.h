@@ -62,6 +62,12 @@ extern "C" {
 #  define NW_HAS_NEON 0
 #endif
 
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
+#  define NW_HAS_FMA 1
+#else
+#  define NW_HAS_FMA 0
+#endif
+
 #if NW_HAS_AVX512
 #  define NW_SIMD_WIDTH_F32 16
 #  define NW_SIMD_WIDTH_F64 8

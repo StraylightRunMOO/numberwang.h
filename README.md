@@ -38,9 +38,9 @@ include/numberwang/
   core.h         checked size arithmetic, nw_c32/c64
   view.h         const/mutable vec/mat views
   workspace.h    caller-owned bump arena
-  backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim)
+  backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS)
   scalar.h       scalar helpers, c32/c64 arithmetic
-  blas.h         strided BLAS 1/2/3 (scalar reference)
+  blas.h         strided BLAS 1/2/3 (scalar / ISA / optional CBLAS)
   linalg.h       dense factorizations (chol, LU, QR, lstsq, SVD)
   geom.h         vec3, quat, SO(3)/SE(3), AABB, sphere
   ad.h           dual numbers, hyper-duals, Jacobian, Hessian, FD
@@ -69,6 +69,7 @@ ctest --test-dir build --output-on-failure
 | `NUMBERWANG_ENABLE_NATIVE` | ON | host CPU flags on tests/benches only |
 | `NUMBERWANG_SANITIZE` | off | `address,undefined` or `thread` |
 | `NUMBERWANG_MEMENTO_SOURCE` | | local memento include path; no network fetch |
+| `NUMBERWANG_CBLAS` | OFF | system CBLAS via official `cblas.h` (OpenBLAS / Accelerate / MKL) |
 
 The public `numberwang` INTERFACE target does not leak warning or native flags.
 
@@ -79,8 +80,8 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 ## Status
 
-P0 contracts through P8 optimization are in tree. Backends come after
-those gates. See [docs/roadmap.md](docs/roadmap.md).
+P0 contracts through P9 ISA / optional CBLAS dispatch are in tree.
+CUDA, LAPACK, and AVX-512 stay later. See [docs/roadmap.md](docs/roadmap.md).
 
 Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
 this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.

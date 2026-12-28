@@ -30,7 +30,7 @@ int main(void) {
     nw_mat_f32 a, at;
     nw_vec_f32 col, vx, vy;
     nw_status st;
-    nw_backend_info info = nw_backend_scalar_info();
+    nw_backend_info info = nw_backend_active_info();
 
     st = nw_mat_f32_from_rowmajor(&a, buf, 2, 3);
     if (st != NW_THATS_NUMBERWANG) {

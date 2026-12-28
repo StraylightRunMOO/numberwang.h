@@ -17,6 +17,7 @@ int main(void) {
     rc |= test_funm();
     rc |= test_krylov();
     rc |= test_optim();
+    rc |= test_isa();
     if (rc == 0) {
         printf("all tests passed\n");
     }

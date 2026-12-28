@@ -63,7 +63,8 @@ diag**, R04), `mat_transpose_view` (**false transpose**, R02), `mat_transpose`,
 `mat_gemv` (beta=0 NaN, R10), `mat_gemm`, `mat_gemv_residual_norm` (hidden
 alloc for n>256, R07).
 
-Hand-declared `cblas_sgemm` (R09): **remove**. Official headers only in P9A.
+Hand-declared `cblas_sgemm` (R09): **removed**. Official `<cblas.h>` only when
+`NUMBERWANG_CBLAS` is ON.
 
 P2 rewrite in `blas.h`: `nw_copy_*`, `nw_fill_*`, `nw_scal_*`, `nw_axpy_*`,
 `nw_dot*`/`nw_dotu_*`/`nw_dotc_*`, `nw_nrm2_*`, `nw_gemv_*`, `nw_ger_*`/`nw_gerc_*`,
@@ -164,6 +165,7 @@ not kernels. GGML job dropped from CI.
 All of the above is original to this repository at the pinned tag. Lagrange
 math/transform/SIMD/AD/ODE extraction is P4/P5/P6/P10. P4 geometry and
 P5 dual/hyper-dual/Jacobian/Hessian and P6 generic ODE / STM RK4 and
-P7 expm / CG / GMRES / expmv and P8 GD / L-BFGS / LM are in tree.
+P7 expm / CG / GMRES / expmv and P8 GD / L-BFGS / LM and P9 ISA / optional
+CBLAS dispatch are in tree.
 CR3BP and Taylor jets stay in Lagrange. Do not import code with
 uncertain licensing.
