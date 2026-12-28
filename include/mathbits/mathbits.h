@@ -16,6 +16,7 @@
 #define MATHBITS_H
 
 #include "number_abi.h"
+#include "storage.h"
 #include "complex_ops.h"
 #include "config.h"
 #include "alloc.h"

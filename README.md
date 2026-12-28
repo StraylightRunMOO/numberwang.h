@@ -125,3 +125,32 @@ cosine and power. The C implementation uses standard complex operations and
 libm (principal branches; IEEE signed zeros); no complex C type appears in
 the public ABI. Compiler/libm accuracy and range behavior are not independent
 Mathbits guarantees. No allocation.
+
+### Physical storage descriptors
+
+`mathbits/storage.h` distinguishes logical scalar dtype from physical codec,
+block width, bytes per block and alignment. Checked row/span helpers reject
+partial quantization blocks and integer overflow. Native storage ABI v1 is
+unchanged. A borrowed buffer descriptor records address space and physical
+memory-pool identity (unknown = zero), without owning device memory.
+
+Optional `mathbits/storage_ggml.h` queries GGML's block sizes for supported
+scalar/Q/K formats and keeps GGML's enum IDs isolated from our dtype IDs.
+This is metadata, not a numerical kernel or permission to cast packed values
+to scalar arrays. Device placement and allocation policy live in consumers.
+
+### Physical storage metadata
+
+`mathbits/storage.h` separates logical dtype from physical block codec,
+block width/bytes and base alignment. Checked row/span helpers reject
+partial quantization blocks and overflow. `mb_buffer_ref` describes borrowed
+host/device/shared storage with an optional physical memory pool identity;
+it does not allocate, move data or imply host accessibility. Descriptors
+are in-process metadata, not a persistent ABI/wire format.
+
+The optional C11 `mathbits/storage_ggml.h` adapter queries the selected
+GGML type's block width and byte size for an initial scalar/Q/K allowlist.
+Quantized blocks have logical F32 values, not native F32 storage.
+The backend must supply alignment and separately check operation support.
+GGML enum IDs remain in their own namespace. Header compatibility checked
+against GGML commit `1b7fc2e968acd728a254926a97e673ce375e0942`.
