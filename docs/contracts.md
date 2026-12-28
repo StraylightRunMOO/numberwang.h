@@ -71,6 +71,9 @@ NW_BLAS_CBLAS`) returns `NW_UNSUPPORTED` when a view is not
 BLAS-representable. AUTO falls back to ISA then scalar. No silent
 fallback off a requested CBLAS backend. CUDA is an explicit compiled
 adapter (D017), not AUTO dispatch; query `nw_cuda_backend_info`.
+Optional LAPACKE (D018) dispatches Cholesky only; it ORs
+`NW_CAP_LAPACK` into `nw_backend_active_caps` and does not change
+the BLAS kind.
 
 ## Thread safety
 

@@ -38,7 +38,7 @@ include/numberwang/
   core.h         checked size arithmetic, nw_c32/c64
   view.h         const/mutable vec/mat views
   workspace.h    caller-owned bump arena
-  backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS, CUDA)
+  backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS, CUDA, LAPACK)
   op.h           trans / uplo / diag / side
   scalar.h       scalar helpers, c32/c64 arithmetic
   blas.h         strided BLAS 1/2/3 (scalar / ISA / optional CBLAS)
@@ -72,6 +72,7 @@ ctest --test-dir build --output-on-failure
 | `NUMBERWANG_SANITIZE` | off | `address,undefined` or `thread` |
 | `NUMBERWANG_MEMENTO_SOURCE` | | local memento include path; no network fetch |
 | `NUMBERWANG_CBLAS` | OFF | system CBLAS via official `cblas.h` (OpenBLAS / Accelerate / MKL) |
+| `NUMBERWANG_LAPACK` | OFF | system LAPACKE via official `lapacke.h` (Cholesky dispatch) |
 | `NUMBERWANG_CUDA` | OFF | compiled `numberwang::cuda` adapter (cuBLAS / cuSOLVER; CMake 3.18+) |
 
 The public `numberwang` INTERFACE target does not leak warning or native flags.
@@ -83,8 +84,9 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 ## Status
 
-P0 contracts through P9 ISA / optional CBLAS / optional CUDA are in tree.
-LAPACK and AVX-512 stay later. See [docs/roadmap.md](docs/roadmap.md).
+P0 contracts through P9 ISA / optional CBLAS / optional CUDA / optional
+LAPACK Cholesky are in tree. AVX-512 and SIMD geometry stay later.
+See [docs/roadmap.md](docs/roadmap.md).
 
 Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
 this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.

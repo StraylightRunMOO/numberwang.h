@@ -36,7 +36,8 @@
 #if defined(NW_IMPLEMENTATION) && !defined(NW_IMPLEMENTED)
 #define NW_IMPLEMENTED
 /* Out-of-line kernels are reserved for later phases. P0–P9A–C is header-only.
- * P9D CUDA is an optional compiled adapter (include/numberwang/cuda.h). */
+ * P9D CUDA is an optional compiled adapter (include/numberwang/cuda.h).
+ * P9E LAPACK is opt-in via NUMBERWANG_LAPACK (official lapacke.h). */
 #endif
 
 #endif /* NUMBERWANG_H */

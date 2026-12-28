@@ -19,6 +19,7 @@ set(NUMBERWANG_SANITIZE "off" CACHE STRING
 set(NUMBERWANG_MEMENTO_SOURCE "" CACHE PATH
     "Optional local memento tree for a future adapter. Empty = disabled.")
 option(NUMBERWANG_CBLAS "Link system CBLAS via official cblas.h (R09)" OFF)
+option(NUMBERWANG_LAPACK "Link system LAPACKE via official lapacke.h" OFF)
 option(NUMBERWANG_CUDA "Build compiled CUDA adapter (cuBLAS / cuSOLVER)" OFF)
 
 add_library(numberwang INTERFACE)
@@ -73,6 +74,39 @@ if(NUMBERWANG_CBLAS)
         target_link_libraries(numberwang INTERFACE ${NUMBERWANG_CBLAS_LIBRARY})
     endif()
     target_compile_definitions(numberwang INTERFACE NW_HAVE_CBLAS=1)
+endif()
+
+# Optional LAPACKE. Official headers only; no hand-written prototypes.
+# Offline default is off. Provider thread counts are never mutated.
+if(NUMBERWANG_LAPACK)
+    find_package(PkgConfig QUIET)
+    set(_nw_lapack_ok FALSE)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(NW_PC_LAPACK QUIET lapacke)
+        if(NW_PC_LAPACK_FOUND)
+            target_include_directories(numberwang INTERFACE ${NW_PC_LAPACK_INCLUDE_DIRS})
+            if(NW_PC_LAPACK_LIBRARY_DIRS)
+                target_link_directories(numberwang INTERFACE ${NW_PC_LAPACK_LIBRARY_DIRS})
+            endif()
+            target_link_libraries(numberwang INTERFACE ${NW_PC_LAPACK_LIBRARIES})
+            set(_nw_lapack_ok TRUE)
+        endif()
+    endif()
+    if(NOT _nw_lapack_ok)
+        find_path(NUMBERWANG_LAPACK_INCLUDE_DIR lapacke.h
+            PATHS /usr/include /usr/include/openblas
+                  /usr/include/aarch64-linux-gnu
+                  /usr/include/x86_64-linux-gnu)
+        find_library(NUMBERWANG_LAPACK_LIBRARY NAMES lapacke openblas)
+        if(NOT NUMBERWANG_LAPACK_INCLUDE_DIR OR NOT NUMBERWANG_LAPACK_LIBRARY)
+            message(FATAL_ERROR
+                "NUMBERWANG_LAPACK=ON but lapacke.h / LAPACKE library were not found")
+        endif()
+        target_include_directories(numberwang INTERFACE
+            ${NUMBERWANG_LAPACK_INCLUDE_DIR})
+        target_link_libraries(numberwang INTERFACE ${NUMBERWANG_LAPACK_LIBRARY})
+    endif()
+    target_compile_definitions(numberwang INTERFACE NW_HAVE_LAPACK=1)
 endif()
 
 # Optional compiled CUDA adapter. Not on the public INTERFACE. Not AUTO BLAS.
@@ -173,6 +207,7 @@ message(STATUS "  examples:    ${NUMBERWANG_BUILD_EXAMPLES}")
 message(STATUS "  native:      ${NUMBERWANG_ENABLE_NATIVE}")
 message(STATUS "  sanitizer:   ${NUMBERWANG_SANITIZE}")
 message(STATUS "  cblas:       ${NUMBERWANG_CBLAS}")
+message(STATUS "  lapack:      ${NUMBERWANG_LAPACK}")
 message(STATUS "  cuda:        ${NUMBERWANG_CUDA}")
 if(NUMBERWANG_CUDA)
     message(STATUS "  cuda arch:   ${CMAKE_CUDA_ARCHITECTURES}")

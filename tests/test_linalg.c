@@ -452,6 +452,7 @@ static int test_empty_and_upper(void) {
     nw_mat_f32 a, b;
     ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, NULL, 0, 0), NW_OK);
     ASSERT_EQ_STATUS(nw_chol_factor_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(a), a), NW_OK);
+    ASSERT_EQ_STATUS(nw_chol_solve_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(a), a), NW_OK);
     ASSERT_EQ_STATUS(nw_lu_factor_f32(a, NULL, 0, NULL), NW_OK);
 
     {
@@ -466,9 +467,36 @@ static int test_empty_and_upper(void) {
     return 0;
 }
 
+static int test_chol_lapack_cutoff(void) {
+    /* n == NW_LAPACK_MIN hits AUTO LAPACK when NUMBERWANG_LAPACK is on. */
+    enum { N = 32 };
+    float A[N * N];
+    float b[N];
+    nw_mat_f32 am, bm;
+    size_t i, j;
+    for (i = 0; i < (size_t)N; ++i) {
+        for (j = 0; j < (size_t)N; ++j) {
+            A[i * (size_t)N + j] = (i == j) ? 4.0f : 0.0f;
+        }
+        b[i] = 1.0f;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&am, A, (size_t)N, (size_t)N), NW_OK);
+    ASSERT_EQ_STATUS(nw_chol_factor_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(am), am),
+                     NW_OK);
+    ASSERT_NEAR(A[0], 2.0f, 1e-5);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bm, b, (size_t)N, 1), NW_OK);
+    ASSERT_EQ_STATUS(nw_chol_solve_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(am), bm),
+                     NW_OK);
+    for (i = 0; i < (size_t)N; ++i) {
+        ASSERT_NEAR(b[i], 0.25f, 1e-5);
+    }
+    return 0;
+}
+
 int test_linalg(void) {
     if (test_r01_chol_inplace()) return 1;
     if (test_chol_solve_update_status()) return 1;
+    if (test_chol_lapack_cutoff()) return 1;
     if (test_lu()) return 1;
     if (test_r05_qr()) return 1;
     if (test_r14_lstsq()) return 1;

@@ -21,3 +21,5 @@ P9 dispatch lives in `backend.h` / `blas.h` (`nw_backend_active_info`,
 `NW_CAP_ISA`, `NW_CAP_CBLAS`, `NUMBERWANG_CBLAS`).
 P9D CUDA lives in `include/numberwang/cuda.h` (`nw_cuda_gemm_f32`,
 `nw_cuda_chol_factor_f64`, ...), linked as `numberwang::cuda`.
+P9E LAPACK dispatch lives in `linalg.h` (`NUMBERWANG_LAPACK`,
+`NW_CAP_LAPACK`, `NW_LAPACK_BACKEND`).

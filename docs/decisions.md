@@ -180,8 +180,9 @@ ISA (`__ARM_NEON` / `__AVX2__`). Unaligned loads. No overreads.
 FMA is used when `__FMA__` or `__ARM_FEATURE_FMA` is set; results
 match the scalar contract within the documented BLAS tolerances.
 
-LAPACK, AVX-512, SIMD geometry, and packing scratch stay later P9
-slices. CUDA is P9D (D017). The default build stays offline.
+AVX-512, SIMD geometry, and packing scratch stay later P9 slices.
+CUDA is P9D (D017). LAPACK is P9E (D018). The default build stays
+offline.
 
 ## D017 — CUDA adapter (P9D)
 
@@ -226,3 +227,31 @@ hardware-dependent.
 `NW_CAP_CUDA` is `1u<<16`. It is not OR-ed into
 `nw_backend_active_caps`; query `nw_cuda_backend_info`. Offline
 default is `NUMBERWANG_CUDA=OFF`. CMake 3.18+ when enabled.
+
+## D018 — LAPACK dispatch (P9E)
+
+Dense factorizations stay scalar C11 as the semantic reference.
+When `NUMBERWANG_LAPACK` is on, public `nw_chol_factor_*` /
+`nw_chol_solve_*` validate first, then dispatch:
+
+- `NW_LAPACK_AUTO` (default): official LAPACKE if the layout is
+  BLAS-contiguous and `n >= NW_LAPACK_MIN` (32), else scalar.
+- `NW_LAPACK_BACKEND=NW_LAPACK_SCALAR`: scalar only.
+- `NW_LAPACK_BACKEND=NW_LAPACK_LAPACK`: LAPACKE or `NW_UNSUPPORTED`.
+  No silent fallback.
+
+LAPACKE uses `<lapacke.h>` from the provider. Numberwang never
+hand-declares `LAPACKE_*` or Fortran `spotrf_`. `#undef I` after the
+include. External LAPACKE may allocate (row-major transpose scratch).
+`lapack_int` conversion is checked.
+
+First slice is Cholesky (`potrf` / `potrs`) for f32/f64/c32/c64.
+Out-of-place factor copies only the specified triangle so the other
+triangle stays untouched (R01 still holds). `n==0` and `nrhs==0` are
+no-ops. LU / QR / SVD / lstsq stay scalar; their pivot and workspace
+contracts do not match LAPACK 1-based `ipiv` or `geqrf` work without a
+dedicated mapping. Provider thread counts are never mutated.
+
+`NW_CAP_LAPACK` is `1u<<17` and is OR-ed into `nw_backend_active_caps`.
+It does not change `nw_backend_active_info.kind` (that names the BLAS
+preference). Offline default is `NUMBERWANG_LAPACK=OFF`.

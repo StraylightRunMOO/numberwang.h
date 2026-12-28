@@ -3,8 +3,8 @@
  * Versioned backend capability contract. Scalar reference BLAS (P2),
  * dense factorizations (P3), geometry (P4), differentiation (P5),
  * ODE integration (P6), matrix functions / Krylov (P7), and
- * optimization (P8). P9 adds ISA, optional CBLAS, and optional CUDA
- * capability bits. CUDA is not AUTO BLAS dispatch.
+ * optimization (P8). P9 adds ISA, optional CBLAS, optional CUDA, and
+ * optional LAPACK capability bits. CUDA is not AUTO BLAS dispatch.
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT
@@ -38,6 +38,14 @@ typedef enum {
 #  define NW_BLAS_BACKEND NW_BLAS_AUTO
 #endif
 
+/* Compile-time LAPACK dispatch for factorizations. Macros so #if can see them. */
+#define NW_LAPACK_AUTO   0
+#define NW_LAPACK_SCALAR 1
+#define NW_LAPACK_LAPACK 2
+#ifndef NW_LAPACK_BACKEND
+#  define NW_LAPACK_BACKEND NW_LAPACK_AUTO
+#endif
+
 enum {
     NW_CAP_F32 = 1u << 0,
     NW_CAP_F64 = 1u << 1,
@@ -55,7 +63,8 @@ enum {
     NW_CAP_OPTIM = 1u << 13,
     NW_CAP_ISA = 1u << 14,
     NW_CAP_CBLAS = 1u << 15,
-    NW_CAP_CUDA = 1u << 16
+    NW_CAP_CUDA = 1u << 16,
+    NW_CAP_LAPACK = 1u << 17
 };
 
 typedef struct {
@@ -88,6 +97,9 @@ NW_INLINE uint32_t nw_backend_active_caps(void) {
 #endif
 #ifdef NW_HAVE_CBLAS
     caps |= NW_CAP_CBLAS;
+#endif
+#ifdef NW_HAVE_LAPACK
+    caps |= NW_CAP_LAPACK;
 #endif
     return caps;
 }

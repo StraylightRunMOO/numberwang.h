@@ -61,6 +61,14 @@ if(NUMBERWANG_CBLAS)
     add_test(NAME numberwang_cblas_only COMMAND numberwang_cblas_only)
 endif()
 
+if(NUMBERWANG_LAPACK)
+    add_executable(numberwang_lapack_only test_lapack_only.c)
+    target_link_libraries(numberwang_lapack_only PRIVATE numberwang_internal)
+    target_compile_definitions(numberwang_lapack_only PRIVATE
+        NW_LAPACK_BACKEND=NW_LAPACK_LAPACK)
+    add_test(NAME numberwang_lapack_only COMMAND numberwang_lapack_only)
+endif()
+
 if(NUMBERWANG_CUDA)
     add_executable(numberwang_cuda_only test_cuda_only.c)
     target_link_libraries(numberwang_cuda_only PRIVATE numberwang_internal numberwang_cuda)

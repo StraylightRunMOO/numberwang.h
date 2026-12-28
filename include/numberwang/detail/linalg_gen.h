@@ -173,6 +173,8 @@ NW_INLINE void NW_PASTE2(nw_larf_left_, NW_SFX)(NW_CMAT vsrc, size_t k, NW_SCALA
     }
 }
 
+#include "linalg_lapack_gen.h"
+
 NW_INLINE nw_status NW_PASTE2(nw_chol_factor_, NW_SFX)(nw_uplo uplo, NW_CMAT a, NW_MAT l) {
     nw_status st;
     size_t n;
@@ -210,6 +212,17 @@ NW_INLINE nw_status NW_PASTE2(nw_chol_factor_, NW_SFX)(nw_uplo uplo, NW_CMAT a, 
     if (n == 0) {
         return NW_OK;
     }
+#if NW_LAPACK_BACKEND != NW_LAPACK_SCALAR
+    {
+        nw_status lst = NW_OK;
+        if (NW_PASTE2(nw_chol_factor_try_lapack_, NW_SFX)(uplo, a, l, &lst)) {
+            return lst;
+        }
+#  if NW_LAPACK_BACKEND == NW_LAPACK_LAPACK
+        return NW_UNSUPPORTED;
+#  endif
+    }
+#endif
     if (uplo == NW_UPLO_LOWER) {
         for (j = 0; j < n; ++j) {
             NW_SCALAR t = NW_MGET(a, j, j);
@@ -284,6 +297,20 @@ NW_INLINE nw_status NW_PASTE2(nw_chol_solve_, NW_SFX)(nw_uplo uplo, NW_CMAT l, N
     if (l.rows != l.cols || b.rows != l.rows) {
         return NW_INVALID_SHAPE;
     }
+    if (l.rows == 0 || b.cols == 0) {
+        return NW_OK;
+    }
+#if NW_LAPACK_BACKEND != NW_LAPACK_SCALAR
+    {
+        nw_status lst = NW_OK;
+        if (NW_PASTE2(nw_chol_solve_try_lapack_, NW_SFX)(uplo, l, b, &lst)) {
+            return lst;
+        }
+#  if NW_LAPACK_BACKEND == NW_LAPACK_LAPACK
+        return NW_UNSUPPORTED;
+#  endif
+    }
+#endif
     if (uplo == NW_UPLO_LOWER) {
         st = NW_PASTE2(nw_trsm_, NW_SFX)(NW_SIDE_LEFT, NW_UPLO_LOWER, NW_NO_TRANS,
                                          NW_DIAG_NON_UNIT, NW_ONE, l, b);
@@ -1190,3 +1217,18 @@ svd_fail:
 #undef NW_REAL_OF
 #undef NW_EPS
 #undef NW_NREALS
+#ifdef NW_LAPACKE_POTRF
+#  undef NW_LAPACKE_POTRF
+#endif
+#ifdef NW_LAPACKE_POTRS
+#  undef NW_LAPACKE_POTRS
+#endif
+#ifdef NW_LAPACK_CAST
+#  undef NW_LAPACK_CAST
+#endif
+#ifdef NW_LAPACK_CCAST
+#  undef NW_LAPACK_CCAST
+#endif
+#ifdef NW_LAPACK_CTYPE
+#  undef NW_LAPACK_CTYPE
+#endif

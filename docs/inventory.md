@@ -65,7 +65,8 @@ alloc for n>256, R07).
 
 Hand-declared `cblas_sgemm` (R09): **removed**. Official `<cblas.h>` only when
 `NUMBERWANG_CBLAS` is ON. Optional CUDA adapter (`cuda.h`, `numberwang::cuda`)
-is `NUMBERWANG_CUDA`; it is not AUTO BLAS.
+is `NUMBERWANG_CUDA`; it is not AUTO BLAS. Optional LAPACKE
+(`NUMBERWANG_LAPACK`, official `lapacke.h`) dispatches Cholesky.
 
 P2 rewrite in `blas.h`: `nw_copy_*`, `nw_fill_*`, `nw_scal_*`, `nw_axpy_*`,
 `nw_dot*`/`nw_dotu_*`/`nw_dotc_*`, `nw_nrm2_*`, `nw_gemv_*`, `nw_ger_*`/`nw_gerc_*`,

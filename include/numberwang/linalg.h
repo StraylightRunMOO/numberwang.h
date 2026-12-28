@@ -14,6 +14,9 @@
  *
  * Numerical failure may leave the factored matrix partially overwritten.
  * Validation failure leaves outputs unchanged where practical.
+ *
+ * Optional official LAPACKE (NUMBERWANG_LAPACK, D018) may dispatch
+ * Cholesky. LU / QR / SVD / lstsq stay on the scalar path.
  */
 
 #ifndef NUMBERWANG_LINALG_H
@@ -22,8 +25,16 @@
 #include "blas.h"
 #include "workspace.h"
 
+#if NW_LAPACK_BACKEND == NW_LAPACK_LAPACK && !defined(NW_HAVE_LAPACK)
+#  error "NW_LAPACK_BACKEND=NW_LAPACK_LAPACK requires NUMBERWANG_LAPACK (NW_HAVE_LAPACK)"
+#endif
+
 #ifdef __cplusplus
 extern "C" {
+#endif
+
+#ifdef NW_HAVE_LAPACK
+#  include "detail/linalg_lapack.h"
 #endif
 
 typedef struct {
@@ -60,6 +71,12 @@ NW_INLINE void nw_factor_stats_clear(nw_factor_stats *s) {
 #define NW_REAL_OF(a) (a)
 #define NW_EPS FLT_EPSILON
 #define NW_NREALS 1
+#ifdef NW_HAVE_LAPACK
+#  define NW_LAPACKE_POTRF spotrf
+#  define NW_LAPACKE_POTRS spotrs
+#  define NW_LAPACK_CAST(p) (p)
+#  define NW_LAPACK_CCAST(p) (p)
+#endif
 #include "detail/linalg_gen.h"
 
 #define NW_SCALAR double
@@ -84,6 +101,12 @@ NW_INLINE void nw_factor_stats_clear(nw_factor_stats *s) {
 #define NW_REAL_OF(a) (a)
 #define NW_EPS DBL_EPSILON
 #define NW_NREALS 1
+#ifdef NW_HAVE_LAPACK
+#  define NW_LAPACKE_POTRF dpotrf
+#  define NW_LAPACKE_POTRS dpotrs
+#  define NW_LAPACK_CAST(p) (p)
+#  define NW_LAPACK_CCAST(p) (p)
+#endif
 #include "detail/linalg_gen.h"
 
 #define NW_SCALAR nw_c32
@@ -108,6 +131,13 @@ NW_INLINE void nw_factor_stats_clear(nw_factor_stats *s) {
 #define NW_REAL_OF(a) ((a).re)
 #define NW_EPS FLT_EPSILON
 #define NW_NREALS 2
+#ifdef NW_HAVE_LAPACK
+#  define NW_LAPACKE_POTRF cpotrf
+#  define NW_LAPACKE_POTRS cpotrs
+#  define NW_LAPACK_CTYPE lapack_complex_float
+#  define NW_LAPACK_CAST(p) ((lapack_complex_float *)(void *)(p))
+#  define NW_LAPACK_CCAST(p) ((const lapack_complex_float *)(const void *)(p))
+#endif
 #include "detail/linalg_gen.h"
 
 #define NW_SCALAR nw_c64
@@ -132,6 +162,13 @@ NW_INLINE void nw_factor_stats_clear(nw_factor_stats *s) {
 #define NW_REAL_OF(a) ((a).re)
 #define NW_EPS DBL_EPSILON
 #define NW_NREALS 2
+#ifdef NW_HAVE_LAPACK
+#  define NW_LAPACKE_POTRF zpotrf
+#  define NW_LAPACKE_POTRS zpotrs
+#  define NW_LAPACK_CTYPE lapack_complex_double
+#  define NW_LAPACK_CAST(p) ((lapack_complex_double *)(void *)(p))
+#  define NW_LAPACK_CCAST(p) ((const lapack_complex_double *)(const void *)(p))
+#endif
 #include "detail/linalg_gen.h"
 
 #ifdef __cplusplus

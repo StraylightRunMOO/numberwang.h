@@ -21,6 +21,7 @@ int test_backend(void) {
     ASSERT((info.caps & NW_CAP_ISA) == 0);
     ASSERT((info.caps & NW_CAP_CBLAS) == 0);
     ASSERT((info.caps & NW_CAP_CUDA) == 0);
+    ASSERT((info.caps & NW_CAP_LAPACK) == 0);
 
     {
         nw_backend_info active = nw_backend_active_info();
@@ -38,6 +39,11 @@ int test_backend(void) {
         ASSERT(active.kind == (uint32_t)NW_BACKEND_SCALAR);
 #endif
         ASSERT((active.caps & NW_CAP_CUDA) == 0);
+#ifdef NW_HAVE_LAPACK
+        ASSERT((active.caps & NW_CAP_LAPACK) != 0);
+#else
+        ASSERT((active.caps & NW_CAP_LAPACK) == 0);
+#endif
     }
     printf("PASS test_backend\n");
     return 0;
