@@ -342,3 +342,12 @@ signed zero. C copies the `{re,im}` pair through `_Complex` with
 returned by value with libm NaN/Inf. Dual-number domain statuses
 (D012) do not apply. Field arithmetic stays in `scalar.h` and does
 not go through `_Complex`. Division uses Smith in the ordinary exponent range and exponent-scaled products at extremes. Finite, nonzero-denominator inputs avoid intermediate overflow; results are not guaranteed correctly rounded. The standard imaginary-unit macro I is not undefined.
+
+## D024 — recorded host baselines
+
+`wangbench` prints host, ISA flags, backend kind/caps, and times
+axpy / gemv / gemm / chol. `wangbench_scalar` forces
+`NW_BLAS_BACKEND=SCALAR` in the same tree. CUDA numbers, when
+`NUMBERWANG_CUDA` is on, time launches plus an explicit stream sync.
+Snapshots live in `docs/baselines.md` and are not CTest gates.
+AVX-512 runtime numbers wait for an x86 host.

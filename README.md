@@ -60,12 +60,13 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/examples/ex_basic
 ./build/benchmarks/wangbench
+./build/benchmarks/wangbench_scalar
 ```
 
 | Option | Default | Role |
 |---|---|---|
 | `NUMBERWANG_BUILD_TESTS` | ON | unit tests |
-| `NUMBERWANG_BUILD_BENCHMARKS` | ON | wangbench |
+| `NUMBERWANG_BUILD_BENCHMARKS` | ON | wangbench and wangbench_scalar |
 | `NUMBERWANG_BUILD_EXAMPLES` | ON | `ex_basic` |
 | `NUMBERWANG_ENABLE_NATIVE` | ON | host CPU flags on tests/benches only |
 | `NUMBERWANG_SANITIZE` | off | `address,undefined` or `thread` |
@@ -92,7 +93,8 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 P0 contracts through P9 ISA / optional CBLAS / optional CUDA / optional
 LAPACK Cholesky / SIMD geometry / packing scratch / AVX-512 BLAS are
-in tree. See [docs/API.md](docs/API.md).
+in tree. Jetson host snapshots: [docs/baselines.md](docs/baselines.md).
+See [docs/API.md](docs/API.md).
 
 Experimental NN, sampler, sparse and GGML storage modules are not part of the current umbrella.
 

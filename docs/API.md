@@ -35,3 +35,5 @@ P9H AVX-512 BLAS lives in `detail/blas_isa_gen.h` (`__AVX512F__`,
 Installed CMake package: `find_package(numberwang)` loads
 `numberwang-config.cmake` and `numberwang::numberwang`. The catalog
 `numberwang_regressions` asserts R01–R14.
+Host baselines: `wangbench` / `wangbench_scalar`, recorded in
+[baselines.md](baselines.md) (D024).
