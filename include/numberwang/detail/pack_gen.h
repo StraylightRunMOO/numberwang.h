@@ -391,3 +391,187 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_packed_, NW_SFX)(nw_trans ta, nw_trans tb,
     }
     return st;
 }
+
+/* Persistent pack: alias if already BLAS-contiguous, else copy into
+ * caller-owned buf[n] (element count). Workspace is not used. */
+NW_INLINE nw_status NW_PASTE2(nw_pack_mat_into_, NW_SFX)(NW_CMAT src, int colmajor,
+                                                         NW_SCALAR *buf, size_t n,
+                                                         NW_MAT *out) {
+    nw_status st;
+    size_t need_n;
+    NW_MAT packed;
+    if (!out) {
+        return NW_INVALID_ARGUMENT;
+    }
+    st = NW_PASTE2(nw_cmat_check_, NW_SFX)(src);
+    if (st != NW_OK) {
+        return st;
+    }
+    if (src.rows == 0 || src.cols == 0) {
+        return NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(NULL, src.rows, src.cols,
+                                                       colmajor, out);
+    }
+    if (NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(src, colmajor)) {
+        out->data = (NW_SCALAR *)(void *)src.data;
+        out->rows = src.rows;
+        out->cols = src.cols;
+        out->rs = src.rs;
+        out->cs = src.cs;
+        return NW_OK;
+    }
+    st = nw_mul_size(src.rows, src.cols, &need_n);
+    if (st != NW_OK) {
+        return st;
+    }
+    if (!buf || n < need_n) {
+        return NW_INSUFFICIENT_WORKSPACE;
+    }
+    st = NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(buf, src.rows, src.cols, colmajor,
+                                                 &packed);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_mat_copy_, NW_SFX)(src, packed);
+    if (st != NW_OK) {
+        return st;
+    }
+    *out = packed;
+    return NW_OK;
+}
+
+/* Prefer row-major A for the row-inner GEMV kernel unless A is already
+ * col-contiguous (ISA then takes the saxpy path without a copy). */
+NW_INLINE int NW_PASTE2(nw_gemv_pack_colmajor_, NW_SFX)(NW_CMAT a) {
+    return NW_PASTE2(nw_cmat_blas_kind_, NW_SFX)(a) == 2;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_gemv_packed_work_, NW_SFX)(NW_CMAT a, NW_CVEC x, NW_VEC y,
+                                                           nw_workspace_need *need) {
+    nw_status st;
+    int colmajor;
+    if (!need) {
+        return NW_INVALID_ARGUMENT;
+    }
+    need->bytes = 0;
+    need->align = sizeof(NW_SCALAR);
+    st = NW_PASTE2(nw_cmat_check_, NW_SFX)(a);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_cvec_check_, NW_SFX)(x);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_vec_check_, NW_SFX)(y);
+    if (st != NW_OK) {
+        return st;
+    }
+    colmajor = NW_PASTE2(nw_gemv_pack_colmajor_, NW_SFX)(a);
+    if (!NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(a, colmajor)) {
+        st = NW_PASTE2(nw_pack_reserve_, NW_SFX)(a.rows, a.cols, need);
+        if (st != NW_OK) {
+            return st;
+        }
+    }
+    if (x.n != 0 && x.stride != 1) {
+        st = NW_PASTE2(nw_pack_reserve_, NW_SFX)(x.n, 1, need);
+        if (st != NW_OK) {
+            return st;
+        }
+    }
+    if (y.n != 0 && y.stride != 1) {
+        st = NW_PASTE2(nw_pack_reserve_, NW_SFX)(y.n, 1, need);
+        if (st != NW_OK) {
+            return st;
+        }
+    }
+    return NW_OK;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_gemv_packed_, NW_SFX)(nw_trans trans, NW_SCALAR alpha,
+                                                      NW_CMAT a, NW_CVEC x, NW_SCALAR beta,
+                                                      NW_VEC y, nw_workspace *ws) {
+    nw_status st;
+    NW_CMAT aop;
+    NW_CVEC yc;
+    NW_MAT ap;
+    NW_VEC xp;
+    NW_VEC yp;
+    int conj;
+    int colmajor;
+    int pack_a;
+    int pack_x;
+    int pack_y;
+    size_t mark = 0;
+
+    st = NW_PASTE2(nw_cmat_check_, NW_SFX)(a);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_cvec_check_, NW_SFX)(x);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_vec_check_, NW_SFX)(y);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_cmat_effective_, NW_SFX)(a, trans, &aop, &conj);
+    if (st != NW_OK) {
+        return st;
+    }
+    if (aop.cols != x.n || aop.rows != y.n) {
+        return NW_INVALID_SHAPE;
+    }
+    (void)conj;
+    yc.data = y.data;
+    yc.n = y.n;
+    yc.stride = y.stride;
+    if (NW_PASTE2(nw_cvec_overlap_, NW_SFX)(x, yc) ||
+        NW_PASTE2(nw_cmat_cvec_span_overlap_, NW_SFX)(a, yc)) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (y.n == 0) {
+        return NW_OK;
+    }
+
+    colmajor = NW_PASTE2(nw_gemv_pack_colmajor_, NW_SFX)(a);
+    pack_a = !NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(a, colmajor);
+    pack_x = (x.n != 0 && x.stride != 1);
+    pack_y = (y.stride != 1);
+    if (!pack_a && !pack_x && !pack_y) {
+        return NW_PASTE2(nw_gemv_, NW_SFX)(trans, alpha, a, x, beta, y);
+    }
+
+    if (ws) {
+        mark = nw_workspace_mark(ws);
+    }
+    st = NW_PASTE2(nw_pack_mat_, NW_SFX)(a, colmajor, ws, &ap);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_pack_vec_, NW_SFX)(x, ws, &xp);
+    if (st != NW_OK) {
+        if (ws) {
+            (void)nw_workspace_rewind(ws, mark);
+        }
+        return st;
+    }
+    st = NW_PASTE2(nw_pack_vec_, NW_SFX)(yc, ws, &yp);
+    if (st != NW_OK) {
+        if (ws) {
+            (void)nw_workspace_rewind(ws, mark);
+        }
+        return st;
+    }
+
+    st = NW_PASTE2(nw_gemv_, NW_SFX)(trans, alpha, NW_PASTE2(NW_MAT, _as_const)(ap),
+                                    NW_PASTE2(NW_VEC, _as_const)(xp), beta, yp);
+    if (st == NW_OK && pack_y) {
+        st = NW_PASTE2(nw_unpack_vec_, NW_SFX)(NW_PASTE2(NW_VEC, _as_const)(yp), y);
+    }
+    if (ws) {
+        (void)nw_workspace_rewind(ws, mark);
+    }
+    return st;
+}

@@ -1,8 +1,9 @@
 /*
  * numberwang - blas.h
  * BLAS 1/2/3 on strided views. Scalar C11 is the semantic reference.
- * AUTO dispatch (D016/D025): optional CBLAS (size cutoffs), then ISA, then
- * scalar. NW_BLAS_ISA never calls CBLAS. Strict CBLAS skips size cutoffs.
+ * AUTO dispatch (D016/D025/D027): optional CBLAS (size cutoffs; GEMM
+ * also skips min(m,n) < NW_CBLAS_GEMM_SKINNY), then ISA, then scalar.
+ * NW_BLAS_ISA never calls CBLAS. Strict CBLAS skips size cutoffs.
  * No hidden allocation in the scalar/ISA paths. CBLAS may allocate.
  * https://github.com/StraylightRunMOO/numberwang.h
  *
@@ -20,9 +21,11 @@
  * Real symmetric and complex Hermitian kernels are distinct. Unspecified
  * triangles are never read. Packed triangular storage is not in this header.
  *
- * Packing scratch (D020): nw_pack_mat_* / nw_pack_vec_* / nw_gemm_packed_*
- * copy strided views into caller-owned workspace so CBLAS/ISA can run.
- * Existing nw_gemm_* does not take a workspace and does not pack.
+ * Packing scratch (D020/D027): nw_pack_mat_* / nw_pack_vec_* /
+ * nw_gemm_packed_* / nw_gemv_packed_* copy strided views into
+ * caller-owned workspace so CBLAS/ISA can run. nw_pack_mat_into_*
+ * copies into a caller buffer for persistent weights (alias if already
+ * BLAS-contiguous). Existing nw_gemm_* / nw_gemv_* do not pack.
  */
 
 #ifndef NUMBERWANG_BLAS_H

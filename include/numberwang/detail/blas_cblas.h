@@ -36,6 +36,11 @@
  * register-blocked NEON matches OpenBLAS on Orin; 256×256 does not. */
 #  define NW_CBLAS_GEMM_MIN 96u
 #endif
+#ifndef NW_CBLAS_GEMM_SKINNY
+/* AUTO only: skip CBLAS when min(m,n) is below the 4-row ISA tile
+ * (decode 1×K×N, n=1 GEMV). Strict CBLAS still takes these shapes. */
+#  define NW_CBLAS_GEMM_SKINNY 4u
+#endif
 
 NW_INLINE int nw_size_to_blasint(size_t n, blasint *out) {
     blasint v;

@@ -1,4 +1,4 @@
-# Host baselines (D024, D025, D026)
+# Host baselines (D024, D025, D026, D027)
 
 Wall-clock snapshots, not CI gates. Reproduce with `wangbench` /
 `wangbench_scalar` / `wangbench_isa` / `wangbench_cblas`. CUDA times
@@ -126,13 +126,38 @@ hurt gemm 8/16. AUTO cutoffs stay at D025
 (`AXPY_MIN`/`GEMV_MIN` 262144, `GEMM_MIN` 96) so a contended
 six-core Jetson keeps decode-sized axpy/gemv/gemm≤64 on ISA.
 `1×1024×1024` decode is above the GEMM cube cutoff, so AUTO still
-selects CBLAS; mixed-load callers who want the ISA decode path
-set `NW_BLAS_BACKEND=NW_BLAS_ISA` or `OPENBLAS_NUM_THREADS=1`.
-Skinny-GEMM AUTO and decode kernels are D027.
+selected CBLAS at D026; mixed-load callers who wanted the ISA
+decode path set `NW_BLAS_BACKEND=NW_BLAS_ISA` or
+`OPENBLAS_NUM_THREADS=1`. D027 skips CBLAS for `min(m,n) < 4`.
 
 Matched CPU/GPU GEMM (per-call stream sync, verified): 64×64 is
 41.0 µs ISA vs 37.5 µs cuBLAS (14.0 Gflop/s). 256×256 is 12.8
 Gflop/s ISA vs 291 Gflop/s cuBLAS (115 µs).
+
+## Jetson Orin D027 (2026-12-28)
+
+Same host and 15W nvpmodel as D026. AUTO GEMM skips CBLAS when
+`min(m,n) < NW_CBLAS_GEMM_SKINNY` (4). Decode `1×1024×1024` and
+`1024×1×1024` are ISA. Prompt `8×1024×1024` and square 256 stay
+CBLAS. ISA leftover rows stream B with a 4-unrolled saxpy (a
+j-tiled C panel re-read B at stride n and lost decode). `n==1`
+calls ISA GEMV from `nw_gemm_*`.
+
+### Skinny GEMM (f32, median)
+
+| Kernel | ISA med Gflop/s | ISA med µs | AUTO med Gflop/s | AUTO kind |
+|---|---:|---:|---:|---|
+| gemm 1×1024 decode | 7.88 | 266 | 7.20 | isa |
+| gemm 1024×1 gemv | 8.02 | 262 | 7.72 | isa |
+| gemv 1024 | 8.40 | 250 | 22.91 | cblas |
+| gemm 8×1024 prompt | 10.38 | 1616 | 31.59 | cblas |
+| gemm 64×64 | 12.81 | 40.9 | 12.76 | isa |
+| gemm 256×256 | 12.71 | 2639 | 98.81 | cblas |
+
+Decode ISA is 7.88 Gflop/s vs D026 rank-1 3.42 (2.3×). `n==1` GEMM
+matches GEMV (8.02 vs 8.40). AUTO decode is single-thread ISA and
+no longer takes the OpenBLAS pool (D026 AUTO was CBLAS at 6.96
+Gflop/s / 6 threads or 2.32 / 1 thread).
 
 ## Reproduce
 

@@ -567,6 +567,101 @@ NW_INLINE void NW_PASTE2(nw_gemm_rank1_row_rect_, NW_SFX)(
         }
     }
 }
+
+/* 1-row k-unrolled saxpy: stream B rows, RMW C every 4 k (D027).
+ * j-tiled panels re-read B at stride n and lost decode (1.5 vs 3.4 Gflop/s). */
+NW_INLINE void NW_PASTE2(nw_gemm_row1_row_isa_, NW_SFX)(
+    NW_CMAT aop, NW_CMAT bop, NW_MAT c, size_t i0,
+    NW_SCALAR alpha, NW_SCALAR beta) {
+    NW_SCALAR *ci = c.data + (size_t)i0 * (size_t)c.rs;
+    size_t j;
+    size_t k;
+    if (NW_IS_ZERO(beta)) {
+        memset(ci, 0, c.cols * sizeof(NW_SCALAR));
+    } else if (beta != NW_ONE) {
+        nw_isa_v vb = NW_VDUP(beta);
+        j = 0;
+        for (; NW_ISA_TRIP(j, c.cols, NW_VLEN); j += NW_VLEN) {
+            NW_VSTORE(ci + j, NW_VMUL(vb, NW_VLOAD(ci + j)));
+        }
+#ifdef NW_VLEN2
+        {
+            nw_isa_v2 vb2 = NW_VDUP2(beta);
+            for (; NW_ISA_TRIP(j, c.cols, NW_VLEN2); j += NW_VLEN2) {
+                NW_VSTORE2(ci + j, NW_VMUL2(vb2, NW_VLOAD2(ci + j)));
+            }
+        }
+#endif
+        for (; j < c.cols; ++j) {
+            ci[j] = NW_MUL(beta, ci[j]);
+        }
+    }
+    k = 0;
+    for (; k + 4u <= aop.cols; k += 4u) {
+        NW_SCALAR a0 = NW_MUL(alpha, NW_MGET(aop, i0, k + 0u));
+        NW_SCALAR a1 = NW_MUL(alpha, NW_MGET(aop, i0, k + 1u));
+        NW_SCALAR a2 = NW_MUL(alpha, NW_MGET(aop, i0, k + 2u));
+        NW_SCALAR a3 = NW_MUL(alpha, NW_MGET(aop, i0, k + 3u));
+        const NW_SCALAR *b0 = bop.data + (size_t)(k + 0u) * (size_t)bop.rs;
+        const NW_SCALAR *b1 = bop.data + (size_t)(k + 1u) * (size_t)bop.rs;
+        const NW_SCALAR *b2 = bop.data + (size_t)(k + 2u) * (size_t)bop.rs;
+        const NW_SCALAR *b3 = bop.data + (size_t)(k + 3u) * (size_t)bop.rs;
+        nw_isa_v va0 = NW_VDUP(a0);
+        nw_isa_v va1 = NW_VDUP(a1);
+        nw_isa_v va2 = NW_VDUP(a2);
+        nw_isa_v va3 = NW_VDUP(a3);
+        j = 0;
+        for (; NW_ISA_TRIP(j, c.cols, NW_VLEN); j += NW_VLEN) {
+            nw_isa_v vc = NW_VLOAD(ci + j);
+            vc = NW_VFMA(vc, va0, NW_VLOAD(b0 + j));
+            vc = NW_VFMA(vc, va1, NW_VLOAD(b1 + j));
+            vc = NW_VFMA(vc, va2, NW_VLOAD(b2 + j));
+            vc = NW_VFMA(vc, va3, NW_VLOAD(b3 + j));
+            NW_VSTORE(ci + j, vc);
+        }
+#ifdef NW_VLEN2
+        {
+            nw_isa_v2 va02 = NW_VDUP2(a0);
+            nw_isa_v2 va12 = NW_VDUP2(a1);
+            nw_isa_v2 va22 = NW_VDUP2(a2);
+            nw_isa_v2 va32 = NW_VDUP2(a3);
+            for (; NW_ISA_TRIP(j, c.cols, NW_VLEN2); j += NW_VLEN2) {
+                nw_isa_v2 vc = NW_VLOAD2(ci + j);
+                vc = NW_VFMA2(vc, va02, NW_VLOAD2(b0 + j));
+                vc = NW_VFMA2(vc, va12, NW_VLOAD2(b1 + j));
+                vc = NW_VFMA2(vc, va22, NW_VLOAD2(b2 + j));
+                vc = NW_VFMA2(vc, va32, NW_VLOAD2(b3 + j));
+                NW_VSTORE2(ci + j, vc);
+            }
+        }
+#endif
+        for (; j < c.cols; ++j) {
+            NW_SCALAR s = NW_ADD(NW_MUL(a0, b0[j]), NW_MUL(a1, b1[j]));
+            s = NW_ADD(s, NW_ADD(NW_MUL(a2, b2[j]), NW_MUL(a3, b3[j])));
+            ci[j] = NW_ADD(ci[j], s);
+        }
+    }
+    for (; k < aop.cols; ++k) {
+        NW_SCALAR aik = NW_MUL(alpha, NW_MGET(aop, i0, k));
+        const NW_SCALAR *bk = bop.data + (size_t)k * (size_t)bop.rs;
+        nw_isa_v va = NW_VDUP(aik);
+        j = 0;
+        for (; NW_ISA_TRIP(j, c.cols, NW_VLEN); j += NW_VLEN) {
+            NW_VSTORE(ci + j, NW_VFMA(NW_VLOAD(ci + j), va, NW_VLOAD(bk + j)));
+        }
+#ifdef NW_VLEN2
+        {
+            nw_isa_v2 va2 = NW_VDUP2(aik);
+            for (; NW_ISA_TRIP(j, c.cols, NW_VLEN2); j += NW_VLEN2) {
+                NW_VSTORE2(ci + j, NW_VFMA2(NW_VLOAD2(ci + j), va2, NW_VLOAD2(bk + j)));
+            }
+        }
+#endif
+        for (; j < c.cols; ++j) {
+            ci[j] = NW_ADD(ci[j], NW_MUL(aik, bk[j]));
+        }
+    }
+}
 #endif
 
 NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
@@ -769,7 +864,9 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
             NW_PASTE2(nw_gemm_rank1_row_rect_, NW_SFX)(aop, bop, c, i0, i0 + 4u, j, alpha, beta);
             i0 += 4u;
         }
-        NW_PASTE2(nw_gemm_rank1_row_rect_, NW_SFX)(aop, bop, c, i0, c.rows, 0, alpha, beta);
+        for (; i0 < c.rows; ++i0) {
+            NW_PASTE2(nw_gemm_row1_row_isa_, NW_SFX)(aop, bop, c, i0, alpha, beta);
+        }
         return 1;
     }
     if (NW_IS_ZERO(beta)) {

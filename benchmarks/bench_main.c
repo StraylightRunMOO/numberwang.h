@@ -208,10 +208,11 @@ static void banner(void) {
 #endif
            blas_backend_name(), lapack_backend_name());
 #ifdef NW_HAVE_CBLAS
-    printf("crossover axpy=%u scal=%u copy=%u dot=%u gemv=%u gemm=%u\n",
+    printf("crossover axpy=%u scal=%u copy=%u dot=%u gemv=%u gemm=%u skinny=%u\n",
            (unsigned)NW_CBLAS_AXPY_MIN, (unsigned)NW_CBLAS_SCAL_MIN,
            (unsigned)NW_CBLAS_COPY_MIN, (unsigned)NW_CBLAS_DOT_MIN,
-           (unsigned)NW_CBLAS_GEMV_MIN, (unsigned)NW_CBLAS_GEMM_MIN);
+           (unsigned)NW_CBLAS_GEMV_MIN, (unsigned)NW_CBLAS_GEMM_MIN,
+           (unsigned)NW_CBLAS_GEMM_SKINNY);
 #endif
     printf("threads OPENBLAS_NUM_THREADS=%s OMP_NUM_THREADS=%s affinity_cpus=%d cpu0_khz=%ld\n",
            ob ? ob : "-", omp ? omp : "-", aff, khz);
@@ -925,6 +926,7 @@ int main(int argc, char **argv) {
     bench_gemm(64, 64, 64, "gemm 64x64 f32");
     bench_gemm(256, 256, 256, "gemm 256x256 f32");
     bench_gemm(1, 1024, 1024, "gemm 1x1024 decode");
+    bench_gemm(1024, 1, 1024, "gemm 1024x1 gemv");
     bench_gemm(8, 1024, 1024, "gemm 8x1024 prompt");
     bench_gemm(256, 256, 16, "gemm lora r16");
     bench_gemm(128, 128, 64, "gemm attn 128x64");

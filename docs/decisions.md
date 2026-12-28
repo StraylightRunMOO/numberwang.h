@@ -413,3 +413,31 @@ force `NW_BLAS_ISA` or `OPENBLAS_NUM_THREADS=1`.
 telemetry for Reckon/Pigeon is a later API. Decode GEMV, packed
 GEMV, persistent weight packing, and reduced-precision kernels
 are D027.
+
+## D027 — Skinny GEMM, persistent pack, packed GEMV
+
+ISA GEMM leftover rows after the 8- and 4-row tiles use a 1-row
+k-unrolled saxpy (`nw_gemm_row1_row_isa_*`): apply beta once, then
+four B rows per C RMW so B streams and C traffic drops 4×. A
+j-tiled C panel across k re-reads B at stride n and lost decode
+(1.5 vs 3.4 Gflop/s on Orin).
+
+When `n==1`, `nw_gemm_*` calls `nw_gemv_try_isa_*` on column 0 of
+effective B and C (not public AUTO `nw_gemv_*`, which would
+CBLAS-take large k, and not from inside the giant GEMM ISA
+function). Stride mismatch falls through to the GEMM tiles.
+`n=2,3` do not reduce to GEMV (`y.stride = C.rs ≠ 1`).
+
+AUTO CBLAS GEMM skips when `min(m,n) < NW_CBLAS_GEMM_SKINNY` (4),
+even if the flop cube exceeds `NW_CBLAS_GEMM_MIN`. Strict CBLAS
+still takes 2×2. Prompt `8×1024×1024` and square 256 stay CBLAS.
+
+`nw_pack_mat_into_*` aliases a BLAS-contiguous source or copies
+into a caller-owned buffer (element count). `nw_gemv_packed_*` is
+the GEMV twin of `nw_gemm_packed_*`: pack A row-major unless it is
+already col-contiguous, pack strided x/y, then call `nw_gemv_*`.
+Existing `nw_gemm_*` / `nw_gemv_*` still do not pack.
+
+`wangbench` keeps `gemm 1×1024 decode` and adds `gemm 1024×1 gemv`.
+FP16/BF16/quant, LoRA-specific kernels, and cross-thread telemetry
+stay later.

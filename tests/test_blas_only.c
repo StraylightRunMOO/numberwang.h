@@ -39,6 +39,19 @@ int main(void) {
         if (packed.data != a.data) {
             return 1;
         }
+        if (nw_pack_mat_into_f32(nw_mat_f32_as_const(a), 0, NULL, 0, &packed) != NW_OK) {
+            return 1;
+        }
+        if (packed.data != a.data) {
+            return 1;
+        }
+        if (nw_gemv_packed_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                               nw_vec_f32_as_const(vx), 0.0f, vy, NULL) != NW_OK) {
+            return 1;
+        }
+        if (y[0] != 6.0f || y[1] != 15.0f) {
+            return 1;
+        }
     }
     puts("PASS test_blas_only");
     return 0;

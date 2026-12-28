@@ -249,6 +249,10 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_cblas_, NW_SFX)(nw_trans ta, nw_trans tb,
     {
         size_t kdim = (ta == NW_NO_TRANS) ? a.cols : a.rows;
         size_t flops;
+        if (c.rows < (size_t)NW_CBLAS_GEMM_SKINNY ||
+            c.cols < (size_t)NW_CBLAS_GEMM_SKINNY) {
+            return 0;
+        }
         if (nw_mul_size(c.rows, c.cols, &flops) != NW_OK ||
             nw_mul_size(flops, kdim, &flops) != NW_OK) {
             /* overflow: large enough for CBLAS */

@@ -283,6 +283,144 @@ static int test_gemv_multirow(void) {
     return 0;
 }
 
+static int test_gemm_skinny_decode(void) {
+    /* m=1 misses 8/4-row tiles; 1-row k-unrolled saxpy streams B (D027). */
+    enum { M = 1, K = 31, N = 19 };
+    float A[M * K], B[K * N], C[M * N], Cref[M * N];
+    nw_mat_f32 a, b, c;
+    size_t i, j, k;
+
+    for (i = 0; i < (size_t)(M * K); ++i) {
+        A[i] = isa_f32();
+    }
+    for (i = 0; i < (size_t)(K * N); ++i) {
+        B[i] = isa_f32();
+    }
+    for (i = 0; i < (size_t)(M * N); ++i) {
+        C[i] = NAN;
+        Cref[i] = 0.0f;
+    }
+    for (j = 0; j < N; ++j) {
+        float acc = 0.0f;
+        for (k = 0; k < K; ++k) {
+            acc += A[k] * B[k * N + j];
+        }
+        Cref[j] = 1.5f * acc;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, M, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, K, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, M, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.5f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 0.0f, c), NW_OK);
+    for (i = 0; i < (size_t)(M * N); ++i) {
+        ASSERT(isfinite(C[i]));
+        ASSERT(near_f32_local(C[i], Cref[i], Cref[i]));
+    }
+
+    /* leftover m=2,3 and beta != 0 */
+    {
+        enum { M2 = 3, K2 = 11, N2 = 17 };
+        float A2[M2 * K2], B2[K2 * N2], C2[M2 * N2], R2[M2 * N2];
+        nw_mat_f32 aa, bb, cc;
+        for (i = 0; i < (size_t)(M2 * K2); ++i) {
+            A2[i] = isa_f32();
+        }
+        for (i = 0; i < (size_t)(K2 * N2); ++i) {
+            B2[i] = isa_f32();
+        }
+        for (i = 0; i < (size_t)(M2 * N2); ++i) {
+            C2[i] = isa_f32();
+            R2[i] = -0.5f * C2[i];
+        }
+        for (i = 0; i < M2; ++i) {
+            for (j = 0; j < N2; ++j) {
+                float acc = 0.0f;
+                for (k = 0; k < K2; ++k) {
+                    acc += A2[i * K2 + k] * B2[k * N2 + j];
+                }
+                R2[i * N2 + j] += 0.75f * acc;
+            }
+        }
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&aa, A2, M2, K2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bb, B2, K2, N2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&cc, C2, M2, N2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 0.75f,
+                                     nw_mat_f32_as_const(aa), nw_mat_f32_as_const(bb),
+                                     -0.5f, cc), NW_OK);
+        for (i = 0; i < (size_t)(M2 * N2); ++i) {
+            ASSERT(near_f32_local(C2[i], R2[i], R2[i]));
+        }
+    }
+    return 0;
+}
+
+static int test_gemm_n1_as_gemv(void) {
+    /* n=1 reduces to ISA GEMV (4-row kernel), not rank-1 GEMM. */
+    enum { M = 17, K = 13, N = 1 };
+    float A[M * K], B[K * N], C[M * N], Cref[M * N];
+    nw_mat_f32 a, b, c;
+    size_t i, k;
+
+    for (i = 0; i < (size_t)(M * K); ++i) {
+        A[i] = isa_f32();
+    }
+    for (i = 0; i < (size_t)(K * N); ++i) {
+        B[i] = isa_f32();
+    }
+    for (i = 0; i < (size_t)(M * N); ++i) {
+        C[i] = isa_f32();
+        Cref[i] = 2.0f * C[i];
+    }
+    for (i = 0; i < M; ++i) {
+        float acc = 0.0f;
+        for (k = 0; k < K; ++k) {
+            acc += A[i * K + k] * B[k];
+        }
+        Cref[i] += -1.25f * acc;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, M, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, K, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, M, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, -1.25f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 2.0f, c), NW_OK);
+    for (i = 0; i < M; ++i) {
+        ASSERT(near_f32_local(C[i], Cref[i], Cref[i]));
+    }
+
+    /* A^T: A is K×M, C is M×1. */
+    {
+        float At[K * M], Bt[K], Ct[M], Rt[M];
+        nw_mat_f32 at, bt, ct;
+        size_t j;
+        for (i = 0; i < (size_t)(K * M); ++i) {
+            At[i] = isa_f32();
+        }
+        for (k = 0; k < K; ++k) {
+            Bt[k] = isa_f32();
+        }
+        for (i = 0; i < M; ++i) {
+            Ct[i] = NAN;
+            Rt[i] = 0.0f;
+            for (k = 0; k < K; ++k) {
+                Rt[i] += At[k * M + i] * Bt[k];
+            }
+        }
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&at, At, K, M), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bt, Bt, K, N), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&ct, Ct, M, N), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_f32(NW_TRANS, NW_NO_TRANS, 1.0f,
+                                     nw_mat_f32_as_const(at), nw_mat_f32_as_const(bt),
+                                     0.0f, ct), NW_OK);
+        for (j = 0; j < M; ++j) {
+            ASSERT(isfinite(Ct[j]));
+            ASSERT(near_f32_local(Ct[j], Rt[j], Rt[j]));
+        }
+    }
+    return 0;
+}
+
 int test_isa(void) {
 #if NW_HAS_AVX512
     ASSERT(NW_SIMD_WIDTH_F32 == 16);
@@ -304,6 +442,12 @@ int test_isa(void) {
         return 1;
     }
     if (test_gemv_multirow() != 0) {
+        return 1;
+    }
+    if (test_gemm_skinny_decode() != 0) {
+        return 1;
+    }
+    if (test_gemm_n1_as_gemv() != 0) {
         return 1;
     }
     if (test_gemm_f64_col() != 0) {

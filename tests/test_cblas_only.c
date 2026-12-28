@@ -89,6 +89,38 @@ int main(void) {
         free(y);
     }
 
+    /* AUTO skips CBLAS when min(m,n) < GEMM_SKINNY even if the flop
+     * cube exceeds GEMM_MIN (D027). Strict CBLAS still takes 2×2. */
+    {
+        enum { K = 1024 };
+        float *A = (float *)malloc((size_t)K * sizeof(float));
+        float *B = (float *)malloc((size_t)K * (size_t)K * sizeof(float));
+        float *C = (float *)malloc((size_t)K * sizeof(float));
+        nw_mat_f32 aa, bb, cc;
+        size_t i;
+        ASSERT(A && B && C);
+        for (i = 0; i < (size_t)K; ++i) {
+            A[i] = 1.0f;
+            C[i] = 0.0f;
+        }
+        for (i = 0; i < (size_t)K * (size_t)K; ++i) {
+            B[i] = 1.0f;
+        }
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&aa, A, 1, K), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bb, B, K, K), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&cc, C, 1, K), NW_OK);
+        st = nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                         nw_mat_f32_as_const(aa), nw_mat_f32_as_const(bb),
+                         0.0f, cc);
+        ASSERT_EQ_STATUS(st, NW_OK);
+        ASSERT(nw_last_dispatch() != NW_BACKEND_CBLAS);
+        ASSERT_NEAR(C[0], (float)K, 1e-2);
+        ASSERT_NEAR(C[K - 1], (float)K, 1e-2);
+        free(A);
+        free(B);
+        free(C);
+    }
+
     printf("PASS test_cblas_only\n");
     return 0;
 }

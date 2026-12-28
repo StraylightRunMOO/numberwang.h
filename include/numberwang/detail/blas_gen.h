@@ -677,6 +677,19 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_, NW_SFX)(nw_trans ta, nw_trans tb,
 #  endif
 #endif
 #if NW_BLAS_BACKEND == NW_BLAS_AUTO || NW_BLAS_BACKEND == NW_BLAS_ISA
+    /* n==1 is GEMV of A. Call ISA GEMV here, not public AUTO gemv
+     * (that would CBLAS-take large k) and not from inside the giant
+     * GEMM ISA function (register pressure). */
+    if (c.cols == 1) {
+        NW_CVEC x;
+        NW_VEC y;
+        if (NW_PASTE2(NW_CMAT, _col)(&bop, 0, &x) == NW_OK &&
+            NW_PASTE2(NW_MAT, _col)(&c, 0, &y) == NW_OK &&
+            NW_PASTE2(nw_gemv_try_isa_, NW_SFX)(ta, alpha, a, x, beta, y)) {
+            nw_note_dispatch(NW_BACKEND_ISA);
+            return NW_OK;
+        }
+    }
     if (NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(ta, tb, alpha, a, b, beta, c)) {
         nw_note_dispatch(NW_BACKEND_ISA);
         return NW_OK;

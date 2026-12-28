@@ -82,11 +82,15 @@ Optional LAPACKE (D018) dispatches Cholesky only; it ORs
 `NW_CAP_LAPACK` into `nw_backend_active_caps` and does not change
 the BLAS kind. SIMD geometry (D019) uses the same compile-time ISA
 flags as BLAS; vec3 loads never overread the 12-byte struct.
-Packing scratch (D020) is additive: `nw_gemm_packed_*` takes a
-caller `nw_workspace`; `nw_gemm_*` never packs. AVX-512 BLAS (D021)
-is compile-gated on `__AVX512F__` and uses the same ISA dispatch.
-Host snapshots (`docs/baselines.md`, D024–D026) are wall-clock
-records from `wangbench` / `wangbench_scalar` / `wangbench_isa` /
+Packing scratch (D020/D027) is additive: `nw_gemm_packed_*` and
+`nw_gemv_packed_*` take a caller `nw_workspace`; `nw_pack_mat_into_*`
+copies into a caller buffer (alias if already BLAS-contiguous).
+`nw_gemm_*` / `nw_gemv_*` never pack. AVX-512 BLAS (D021) is
+compile-gated on `__AVX512F__` and uses the same ISA dispatch.
+AUTO GEMM skips CBLAS when `min(m,n) < NW_CBLAS_GEMM_SKINNY` (D027);
+strict CBLAS still takes those shapes. Host snapshots
+(`docs/baselines.md`, D024–D027) are wall-clock records from
+`wangbench` / `wangbench_scalar` / `wangbench_isa` /
 `wangbench_cblas`; they are not CTest gates. `wangbench` itself
 exits nonzero on a kernel or full-output verify failure (D026).
 

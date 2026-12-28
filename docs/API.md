@@ -28,7 +28,9 @@ P9E LAPACK dispatch lives in `linalg.h` (`NUMBERWANG_LAPACK`,
 P9F SIMD geometry lives in `geom.h` / `detail/geom_isa_gen.h`
 (NEON / AVX2 vec3 and quat; D019).
 P9G packing scratch lives in `blas.h` (`nw_pack_mat_f32`,
-`nw_gemm_packed_f64`, `nw_pack_vec_c32`, ...; D020).
+`nw_gemm_packed_f64`, `nw_pack_vec_c32`, ...; D020). Persistent
+pack and packed GEMV live there too (`nw_pack_mat_into_f32`,
+`nw_gemv_packed_f64`, ...; D027).
 P9H AVX-512 BLAS lives in `detail/blas_isa_gen.h` (`__AVX512F__`,
 16-wide f32 / 8-wide f64, AVX2 remainder; D021).
 
@@ -36,9 +38,9 @@ Installed CMake package: `find_package(numberwang)` loads
 `numberwang-config.cmake` and `numberwang::numberwang`. The catalog
 `numberwang_regressions` asserts R01–R14.
 Host baselines: `wangbench` / `wangbench_scalar` / `wangbench_isa` /
-`wangbench_cblas`, recorded in [baselines.md](baselines.md) (D024–D026).
+`wangbench_cblas`, recorded in [baselines.md](baselines.md) (D024–D027).
 `wangbench` verifies full outputs against an independent scalar
 reference before timing and exits nonzero on mismatch (D026).
 `nw_last_dispatch()` reports the kernel that accepted the last BLAS or
 LAPACK call. AUTO CBLAS cutoffs are per operation (`NW_CBLAS_AXPY_MIN`,
-`NW_CBLAS_GEMV_MIN`, `NW_CBLAS_GEMM_MIN`).
+`NW_CBLAS_GEMV_MIN`, `NW_CBLAS_GEMM_MIN`, `NW_CBLAS_GEMM_SKINNY`).
