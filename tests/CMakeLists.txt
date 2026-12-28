@@ -20,3 +20,7 @@ add_test(NAME mathbits_vec_only COMMAND mathbits_vec_only)
 add_executable(mathbits_number_abi test_number_abi.c)
 target_link_libraries(mathbits_number_abi PRIVATE mathbits_internal)
 add_test(NAME mathbits_number_abi COMMAND mathbits_number_abi)
+
+add_executable(mathbits_complex test_complex.c)
+target_link_libraries(mathbits_complex PRIVATE mathbits_internal)
+add_test(NAME mathbits_complex COMMAND mathbits_complex)

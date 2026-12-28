@@ -114,3 +114,14 @@ fixed-point storage, raw binary16/bfloat16 bits, and stable dtype IDs.
 The Mathbits umbrella header includes it. Other single-header consumers
 can embed the exact same definition. See [the ABI contract](docs/NUMBER_ABI.md)
 for layout, interoperability, versioning, and migration guidance.
+
+## Complex arithmetic
+
+`mathbits/complex_ops.h` operates on the existing `mb_complex32` and
+`mb_complex64` storage types. Define MATHBITS_IMPLEMENTATION once as usual.
+Functions `mb_c32_*` and `mb_c64_*` cover add, subtract, multiply, divide,
+conjugation, magnitude, phase, square root, exponential, logarithm, sine,
+cosine and power. The C implementation uses standard complex operations and
+libm (principal branches; IEEE signed zeros); no complex C type appears in
+the public ABI. Compiler/libm accuracy and range behavior are not independent
+Mathbits guarantees. No allocation.

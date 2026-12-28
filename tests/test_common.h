@@ -17,7 +17,7 @@ static int g_fails;
 
 #define ASSERT_NEAR(a, b, eps) do { \
     double _a = (double)(a), _b = (double)(b), _e = (double)(eps); \
-    if (fabs(_a - _b) > _e) { \
+    if (!(fabs(_a - _b) <= _e)) { \
         printf("FAIL %s:%d: expected %g got %g (tol %g)\n", \
                __FILE__, __LINE__, _b, _a, _e); \
         g_fails++; \
