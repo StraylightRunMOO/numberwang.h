@@ -9,9 +9,11 @@ NW_INLINE int NW_PASTE2(nw_axpy_try_cblas_, NW_SFX)(NW_SCALAR alpha, NW_CVEC x, 
     blasint n;
     blasint incx;
     blasint incy;
-    if (x.n < (size_t)NW_CBLAS_VEC_MIN) {
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
+    if (x.n < (size_t)NW_CBLAS_AXPY_MIN) {
         return 0;
     }
+#endif
     if (!nw_size_to_blasint(x.n, &n) ||
         !nw_ptrdiff_to_blasint(x.stride, &incx) ||
         !nw_ptrdiff_to_blasint(y.stride, &incy)) {
@@ -36,9 +38,11 @@ NW_INLINE int NW_PASTE2(nw_scal_try_cblas_, NW_SFX)(NW_SCALAR alpha, NW_VEC x) {
 #ifdef NW_HAVE_CBLAS
     blasint n;
     blasint incx;
-    if (x.n < (size_t)NW_CBLAS_VEC_MIN) {
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
+    if (x.n < (size_t)NW_CBLAS_SCAL_MIN) {
         return 0;
     }
+#endif
     if (!nw_size_to_blasint(x.n, &n) || !nw_ptrdiff_to_blasint(x.stride, &incx)) {
         return 0;
     }
@@ -60,9 +64,11 @@ NW_INLINE int NW_PASTE2(nw_copy_try_cblas_, NW_SFX)(NW_CVEC x, NW_VEC y) {
     blasint n;
     blasint incx;
     blasint incy;
-    if (x.n < (size_t)NW_CBLAS_VEC_MIN) {
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
+    if (x.n < (size_t)NW_CBLAS_COPY_MIN) {
         return 0;
     }
+#endif
     if (!nw_size_to_blasint(x.n, &n) ||
         !nw_ptrdiff_to_blasint(x.stride, &incx) ||
         !nw_ptrdiff_to_blasint(y.stride, &incy)) {
@@ -82,9 +88,11 @@ NW_INLINE int NW_PASTE2(nw_dotu_try_cblas_, NW_SFX)(NW_CVEC x, NW_CVEC y, NW_SCA
     blasint n;
     blasint incx;
     blasint incy;
-    if (x.n < (size_t)NW_CBLAS_VEC_MIN) {
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
+    if (x.n < (size_t)NW_CBLAS_DOT_MIN) {
         return 0;
     }
+#endif
     if (!nw_size_to_blasint(x.n, &n) ||
         !nw_ptrdiff_to_blasint(x.stride, &incx) ||
         !nw_ptrdiff_to_blasint(y.stride, &incy)) {
@@ -110,9 +118,11 @@ NW_INLINE int NW_PASTE2(nw_dotc_try_cblas_, NW_SFX)(NW_CVEC x, NW_CVEC y, NW_SCA
     blasint n;
     blasint incx;
     blasint incy;
-    if (x.n < (size_t)NW_CBLAS_VEC_MIN) {
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
+    if (x.n < (size_t)NW_CBLAS_DOT_MIN) {
         return 0;
     }
+#endif
     if (!nw_size_to_blasint(x.n, &n) ||
         !nw_ptrdiff_to_blasint(x.stride, &incx) ||
         !nw_ptrdiff_to_blasint(y.stride, &incy)) {
@@ -170,9 +180,11 @@ NW_INLINE int NW_PASTE2(nw_gemv_try_cblas_, NW_SFX)(nw_trans trans, NW_SCALAR al
     blasint incy;
     CBLAS_ORDER order;
     CBLAS_TRANSPOSE ct;
-    if (a.rows * a.cols < (size_t)NW_CBLAS_GEMM_MIN * (size_t)NW_CBLAS_GEMM_MIN) {
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
+    if (a.rows * a.cols < (size_t)NW_CBLAS_GEMV_MIN) {
         return 0;
     }
+#endif
     if (!NW_PASTE2(nw_cmat_cblas_layout_, NW_SFX)(a, &row_major, &lda)) {
         return 0;
     }
@@ -233,6 +245,7 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_cblas_, NW_SFX)(nw_trans ta, nw_trans tb,
     if (ra != rb || ra != rc) {
         return 0;
     }
+#if NW_BLAS_BACKEND == NW_BLAS_AUTO
     {
         size_t kdim = (ta == NW_NO_TRANS) ? a.cols : a.rows;
         size_t flops;
@@ -244,6 +257,7 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_cblas_, NW_SFX)(nw_trans ta, nw_trans tb,
             return 0;
         }
     }
+#endif
     if (!nw_size_to_blasint(c.rows, &M) || !nw_size_to_blasint(c.cols, &N) ||
         !nw_size_to_blasint((ta == NW_NO_TRANS) ? a.cols : a.rows, &K)) {
         return 0;

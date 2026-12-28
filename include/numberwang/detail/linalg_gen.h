@@ -216,6 +216,7 @@ NW_INLINE nw_status NW_PASTE2(nw_chol_factor_, NW_SFX)(nw_uplo uplo, NW_CMAT a, 
     {
         nw_status lst = NW_OK;
         if (NW_PASTE2(nw_chol_factor_try_lapack_, NW_SFX)(uplo, a, l, &lst)) {
+            nw_note_dispatch(NW_BACKEND_LAPACK);
             return lst;
         }
 #  if NW_LAPACK_BACKEND == NW_LAPACK_LAPACK
@@ -223,6 +224,7 @@ NW_INLINE nw_status NW_PASTE2(nw_chol_factor_, NW_SFX)(nw_uplo uplo, NW_CMAT a, 
 #  endif
     }
 #endif
+    nw_note_dispatch(NW_BACKEND_SCALAR);
     if (uplo == NW_UPLO_LOWER) {
         for (j = 0; j < n; ++j) {
             NW_SCALAR t = NW_MGET(a, j, j);
@@ -304,6 +306,7 @@ NW_INLINE nw_status NW_PASTE2(nw_chol_solve_, NW_SFX)(nw_uplo uplo, NW_CMAT l, N
     {
         nw_status lst = NW_OK;
         if (NW_PASTE2(nw_chol_solve_try_lapack_, NW_SFX)(uplo, l, b, &lst)) {
+            nw_note_dispatch(NW_BACKEND_LAPACK);
             return lst;
         }
 #  if NW_LAPACK_BACKEND == NW_LAPACK_LAPACK
@@ -311,6 +314,7 @@ NW_INLINE nw_status NW_PASTE2(nw_chol_solve_, NW_SFX)(nw_uplo uplo, NW_CMAT l, N
 #  endif
     }
 #endif
+    nw_note_dispatch(NW_BACKEND_SCALAR);
     if (uplo == NW_UPLO_LOWER) {
         st = NW_PASTE2(nw_trsm_, NW_SFX)(NW_SIDE_LEFT, NW_UPLO_LOWER, NW_NO_TRANS,
                                          NW_DIAG_NON_UNIT, NW_ONE, l, b);

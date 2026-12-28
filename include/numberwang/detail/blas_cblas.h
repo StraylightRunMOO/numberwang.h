@@ -14,8 +14,27 @@
 #ifndef NW_CBLAS_VEC_MIN
 #  define NW_CBLAS_VEC_MIN 64u
 #endif
+#ifndef NW_CBLAS_AXPY_MIN
+/* AUTO only. 64k CBLAS AXPY lost to NEON on Orin (D024). */
+#  define NW_CBLAS_AXPY_MIN 262144u
+#endif
+#ifndef NW_CBLAS_SCAL_MIN
+#  define NW_CBLAS_SCAL_MIN NW_CBLAS_VEC_MIN
+#endif
+#ifndef NW_CBLAS_COPY_MIN
+#  define NW_CBLAS_COPY_MIN NW_CBLAS_VEC_MIN
+#endif
+#ifndef NW_CBLAS_DOT_MIN
+#  define NW_CBLAS_DOT_MIN NW_CBLAS_VEC_MIN
+#endif
+#ifndef NW_CBLAS_GEMV_MIN
+/* AUTO only: min rows*cols. 256×256 NEON GEMV beat OpenBLAS on Orin (D024). */
+#  define NW_CBLAS_GEMV_MIN 262144u
+#endif
 #ifndef NW_CBLAS_GEMM_MIN
-#  define NW_CBLAS_GEMM_MIN 32u
+/* AUTO only: min dimension whose cube is the flop cutoff. 64×64
+ * register-blocked NEON matches OpenBLAS on Orin; 256×256 does not. */
+#  define NW_CBLAS_GEMM_MIN 96u
 #endif
 
 NW_INLINE int nw_size_to_blasint(size_t n, blasint *out) {

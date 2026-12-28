@@ -61,12 +61,13 @@ ctest --test-dir build --output-on-failure
 ./build/examples/ex_basic
 ./build/benchmarks/wangbench
 ./build/benchmarks/wangbench_scalar
+./build/benchmarks/wangbench_isa
 ```
 
 | Option | Default | Role |
 |---|---|---|
 | `NUMBERWANG_BUILD_TESTS` | ON | unit tests |
-| `NUMBERWANG_BUILD_BENCHMARKS` | ON | wangbench and wangbench_scalar |
+| `NUMBERWANG_BUILD_BENCHMARKS` | ON | wangbench, wangbench_scalar, wangbench_isa (and wangbench_cblas if CBLAS) |
 | `NUMBERWANG_BUILD_EXAMPLES` | ON | `ex_basic` |
 | `NUMBERWANG_ENABLE_NATIVE` | ON | host CPU flags on tests/benches only |
 | `NUMBERWANG_SANITIZE` | off | `address,undefined` or `thread` |

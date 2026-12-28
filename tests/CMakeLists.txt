@@ -59,6 +59,18 @@ if(NUMBERWANG_CBLAS)
     add_executable(numberwang_cblas_only test_cblas_only.c)
     target_link_libraries(numberwang_cblas_only PRIVATE numberwang_internal)
     add_test(NAME numberwang_cblas_only COMMAND numberwang_cblas_only)
+
+    add_executable(numberwang_cblas_strict test_cblas_strict.c)
+    target_link_libraries(numberwang_cblas_strict PRIVATE numberwang_internal)
+    target_compile_definitions(numberwang_cblas_strict PRIVATE
+        NW_BLAS_BACKEND=NW_BLAS_CBLAS)
+    add_test(NAME numberwang_cblas_strict COMMAND numberwang_cblas_strict)
+
+    add_executable(numberwang_cblas_isa test_cblas_isa.c)
+    target_link_libraries(numberwang_cblas_isa PRIVATE numberwang_internal)
+    target_compile_definitions(numberwang_cblas_isa PRIVATE
+        NW_BLAS_BACKEND=NW_BLAS_ISA)
+    add_test(NAME numberwang_cblas_isa COMMAND numberwang_cblas_isa)
 endif()
 
 if(NUMBERWANG_LAPACK)

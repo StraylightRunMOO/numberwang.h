@@ -176,6 +176,113 @@ static int test_strided_axpy_still_works(void) {
     return 0;
 }
 
+static int test_gemm_blocked_8(void) {
+    enum { N = 8 };
+    float A[N * N], B[N * N], C[N * N], Cref[N * N];
+    nw_mat_f32 a, b, c;
+    size_t i, j, k;
+
+    for (i = 0; i < (size_t)(N * N); ++i) {
+        A[i] = isa_f32();
+        B[i] = isa_f32();
+        C[i] = 3.0f;
+    }
+    for (i = 0; i < N; ++i) {
+        for (j = 0; j < N; ++j) {
+            float acc = 0.0f;
+            for (k = 0; k < N; ++k) {
+                acc += A[i * N + k] * B[k * N + j];
+            }
+            Cref[i * N + j] = 0.75f * acc + 2.0f * 3.0f;
+        }
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, N, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, N, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, N, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 0.75f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 2.0f, c), NW_OK);
+#if NW_BLAS_BACKEND != NW_BLAS_CBLAS
+#if NW_HAS_NEON || NW_HAS_AVX2 || NW_HAS_AVX512
+    ASSERT(nw_last_dispatch() == NW_BACKEND_ISA);
+#endif
+#endif
+    for (i = 0; i < (size_t)(N * N); ++i) {
+        ASSERT(near_f32_local(C[i], Cref[i], Cref[i]));
+    }
+    return 0;
+}
+
+static int test_gemm_blocked_odd(void) {
+    enum { M = 9, K = 7, N = 11 };
+    float A[M * K], B[K * N], C[M * N], Cref[M * N];
+    nw_mat_f32 a, b, c;
+    size_t i, j, k;
+
+    for (i = 0; i < (size_t)(M * K); ++i) {
+        A[i] = isa_f32();
+    }
+    for (i = 0; i < (size_t)(K * N); ++i) {
+        B[i] = isa_f32();
+    }
+    for (i = 0; i < (size_t)(M * N); ++i) {
+        C[i] = NAN;
+        Cref[i] = 0.0f;
+    }
+    for (i = 0; i < M; ++i) {
+        for (j = 0; j < N; ++j) {
+            float acc = 0.0f;
+            for (k = 0; k < K; ++k) {
+                acc += A[i * K + k] * B[k * N + j];
+            }
+            Cref[i * N + j] = acc;
+        }
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, M, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&b, B, K, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, C, M, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 0.0f, c), NW_OK);
+    for (i = 0; i < (size_t)(M * N); ++i) {
+        ASSERT(isfinite(C[i]));
+        ASSERT(near_f32_local(C[i], Cref[i], Cref[i]));
+    }
+    return 0;
+}
+
+static int test_gemv_multirow(void) {
+    enum { M = 5, N = 31 };
+    float A[M * N], x[N], y[M], yref[M];
+    nw_mat_f32 a;
+    nw_vec_f32 vy;
+    nw_cvec_f32 vx;
+    size_t i, k;
+
+    for (i = 0; i < (size_t)(M * N); ++i) {
+        A[i] = isa_f32();
+    }
+    for (k = 0; k < N; ++k) {
+        x[k] = isa_f32();
+    }
+    for (i = 0; i < M; ++i) {
+        y[i] = isa_f32();
+        yref[i] = -0.5f * y[i];
+        for (k = 0; k < N; ++k) {
+            yref[i] += 1.25f * A[i * N + k] * x[k];
+        }
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, M, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, M), NW_OK);
+    ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&vx, x, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 1.25f, nw_mat_f32_as_const(a), vx,
+                                 -0.5f, vy), NW_OK);
+    for (i = 0; i < M; ++i) {
+        ASSERT(near_f32_local(y[i], yref[i], yref[i]));
+    }
+    return 0;
+}
+
 int test_isa(void) {
 #if NW_HAS_AVX512
     ASSERT(NW_SIMD_WIDTH_F32 == 16);
@@ -188,6 +295,15 @@ int test_isa(void) {
         return 1;
     }
     if (test_gemm_rect() != 0) {
+        return 1;
+    }
+    if (test_gemm_blocked_8() != 0) {
+        return 1;
+    }
+    if (test_gemm_blocked_odd() != 0) {
+        return 1;
+    }
+    if (test_gemv_multirow() != 0) {
         return 1;
     }
     if (test_gemm_f64_col() != 0) {

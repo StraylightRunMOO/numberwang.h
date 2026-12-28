@@ -20,6 +20,7 @@ int main(void) {
 
     ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, 2, 2), NW_OK);
     ASSERT_EQ_STATUS(nw_chol_factor_f32(NW_UPLO_LOWER, nw_mat_f32_as_const(a), a), NW_OK);
+    ASSERT(nw_last_dispatch() == NW_BACKEND_LAPACK);
     ASSERT_NEAR(A[0], 2.0f, 1e-5);
     ASSERT_NEAR(A[2], 0.5f, 1e-5);
 

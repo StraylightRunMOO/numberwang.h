@@ -35,5 +35,8 @@ P9H AVX-512 BLAS lives in `detail/blas_isa_gen.h` (`__AVX512F__`,
 Installed CMake package: `find_package(numberwang)` loads
 `numberwang-config.cmake` and `numberwang::numberwang`. The catalog
 `numberwang_regressions` asserts R01–R14.
-Host baselines: `wangbench` / `wangbench_scalar`, recorded in
-[baselines.md](baselines.md) (D024).
+Host baselines: `wangbench` / `wangbench_scalar` / `wangbench_isa` /
+`wangbench_cblas`, recorded in [baselines.md](baselines.md) (D024, D025).
+`nw_last_dispatch()` reports the kernel that accepted the last BLAS or
+LAPACK call. AUTO CBLAS cutoffs are per operation (`NW_CBLAS_AXPY_MIN`,
+`NW_CBLAS_GEMV_MIN`, `NW_CBLAS_GEMM_MIN`).

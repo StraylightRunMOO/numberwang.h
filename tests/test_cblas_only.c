@@ -1,6 +1,7 @@
 #define NW_IMPLEMENTATION
 #include "numberwang/numberwang.h"
 #include "test_common.h"
+#include <stdlib.h>
 
 #ifndef NW_HAVE_CBLAS
 #  error "test_cblas_only.c is built only with NUMBERWANG_CBLAS"
@@ -27,6 +28,67 @@ int main(void) {
     ASSERT_NEAR(C[1], 1.0f * 6.0f + 2.0f * 8.0f, 1e-5);
     ASSERT_NEAR(C[2], 3.0f * 5.0f + 4.0f * 7.0f, 1e-5);
     ASSERT_NEAR(C[3], 3.0f * 6.0f + 4.0f * 8.0f, 1e-5);
+    /* 2×2 is below AUTO GEMM cutoff; must not take CBLAS. */
+    ASSERT(nw_last_dispatch() != NW_BACKEND_CBLAS);
+
+    {
+        enum { N = 128 };
+        float *A = (float *)malloc((size_t)N * N * sizeof(float));
+        float *B = (float *)malloc((size_t)N * N * sizeof(float));
+        float *Cbig = (float *)malloc((size_t)N * N * sizeof(float));
+        nw_mat_f32 aa, bb, cc;
+        size_t i;
+        ASSERT(A && B && Cbig);
+        for (i = 0; i < (size_t)N * N; ++i) {
+            A[i] = 1.0f;
+            B[i] = 1.0f;
+            Cbig[i] = 0.0f;
+        }
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&aa, A, N, N), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bb, B, N, N), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&cc, Cbig, N, N), NW_OK);
+        st = nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                         nw_mat_f32_as_const(aa), nw_mat_f32_as_const(bb),
+                         0.0f, cc);
+        ASSERT_EQ_STATUS(st, NW_OK);
+        ASSERT(nw_last_dispatch() == NW_BACKEND_CBLAS);
+        ASSERT_NEAR(Cbig[0], (float)N, 1e-3);
+        free(A);
+        free(B);
+        free(Cbig);
+    }
+
+    {
+        enum { N = 256 };
+        float *A = (float *)malloc((size_t)N * N * sizeof(float));
+        float *x = (float *)malloc((size_t)N * sizeof(float));
+        float *y = (float *)malloc((size_t)N * sizeof(float));
+        nw_mat_f32 a;
+        nw_vec_f32 vy;
+        nw_cvec_f32 vx;
+        size_t i;
+        ASSERT(A && x && y);
+        for (i = 0; i < (size_t)N * N; ++i) {
+            A[i] = 0.0f;
+        }
+        for (i = 0; i < (size_t)N; ++i) {
+            A[i * N + i] = 1.0f;
+            x[i] = 2.0f;
+            y[i] = 9.0f;
+        }
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&a, A, N, N), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, N), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&vx, x, N), NW_OK);
+        st = nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a), vx, 0.0f, vy);
+        ASSERT_EQ_STATUS(st, NW_OK);
+        /* 256×256 is below AUTO GEMV cutoff (D025). */
+        ASSERT(nw_last_dispatch() != NW_BACKEND_CBLAS);
+        ASSERT_NEAR(y[0], 2.0f, 1e-5);
+        free(A);
+        free(x);
+        free(y);
+    }
+
     printf("PASS test_cblas_only\n");
     return 0;
 }

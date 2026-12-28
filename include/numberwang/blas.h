@@ -1,7 +1,8 @@
 /*
  * numberwang - blas.h
  * BLAS 1/2/3 on strided views. Scalar C11 is the semantic reference.
- * AUTO dispatch (D016): optional CBLAS, then ISA, then scalar.
+ * AUTO dispatch (D016/D025): optional CBLAS (size cutoffs), then ISA, then
+ * scalar. NW_BLAS_ISA never calls CBLAS. Strict CBLAS skips size cutoffs.
  * No hidden allocation in the scalar/ISA paths. CBLAS may allocate.
  * https://github.com/StraylightRunMOO/numberwang.h
  *

@@ -158,12 +158,14 @@ validates the view contract first, then dispatches:
 
 - `NW_BLAS_AUTO` (default): official CBLAS if `NW_HAVE_CBLAS`, the
   layout is BLAS-contiguous (or BLAS1 with positive `inc`), and the
-  problem is large enough (`NW_CBLAS_VEC_MIN` / `NW_CBLAS_GEMM_MIN`),
-  else ISA (NEON / AVX-512 / AVX2) for unit-stride real kernels, else scalar.
+  problem is large enough for that op (`NW_CBLAS_AXPY_MIN` /
+  `NW_CBLAS_GEMV_MIN` / `NW_CBLAS_GEMM_MIN`, D025), else ISA
+  (NEON / AVX-512 / AVX2) for unit-stride real kernels, else scalar.
 - `NW_BLAS_BACKEND=NW_BLAS_SCALAR`: scalar loops only.
-- `NW_BLAS_BACKEND=NW_BLAS_ISA`: ISA then scalar.
+- `NW_BLAS_BACKEND=NW_BLAS_ISA`: ISA then scalar. Never calls CBLAS,
+  even when `NW_HAVE_CBLAS` is set (D025).
 - `NW_BLAS_BACKEND=NW_BLAS_CBLAS`: CBLAS or `NW_UNSUPPORTED`. No
-  silent fallback.
+  silent fallback. Size cutoffs do not apply (D025).
 
 CBLAS uses `<cblas.h>` from the provider (R09). Numberwang never
 hand-declares `cblas_*` and never calls `openblas_set_num_threads` /
@@ -351,3 +353,24 @@ axpy / gemv / gemm / chol. `wangbench_scalar` forces
 `NUMBERWANG_CUDA` is on, time launches plus an explicit stream sync.
 Snapshots live in `docs/baselines.md` and are not CTest gates.
 AVX-512 runtime numbers wait for an x86 host.
+
+## D025 — Register-blocked kernels and calibrated dispatch
+
+Forced backends match D016: `NW_BLAS_ISA` never enters `try_cblas`.
+AUTO size cutoffs are per operation (`NW_CBLAS_AXPY_MIN=262144`,
+`NW_CBLAS_GEMV_MIN=262144` elements, `NW_CBLAS_GEMM_MIN=96` as a
+cube of flops) and do not apply to `NW_BLAS_CBLAS` or
+`NW_LAPACK_LAPACK`. `nw_last_dispatch()` records the kernel that
+accepted the last BLAS/LAPACK op in this TU.
+
+Row-major ISA GEMM keeps an 8×(2·VLEN) C tile in registers (8×8 on
+NEON f32), then 8×VLEN, 4×(2·VLEN), 4×VLEN, then rank-1 remainder.
+Row-major ISA GEMV processes four rows at a time with two independent
+accumulators per row so the input vector is reused.
+
+`wangbench` times noinline thunks, checks statuses, checksums a few
+outputs, and reports min/median/p95 over 21 samples. `--json FILE`
+and `--csv FILE` dump the table. `wangbench_isa` / `wangbench_cblas`
+force those backends. Inference-shaped sizes (decode GEMV, M=1/8
+GEMM, LoRA, attention panel) sit next to the square snapshots.
+Matched CPU/GPU GEMM is 64 and 256.

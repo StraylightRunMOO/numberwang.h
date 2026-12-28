@@ -126,6 +126,30 @@ NW_INLINE nw_backend_info nw_backend_active_info(void) {
 }
 
 #ifdef __cplusplus
+#  define NW_TLS thread_local
+#elif defined(_MSC_VER)
+#  define NW_TLS __declspec(thread)
+#else
+#  define NW_TLS _Thread_local
+#endif
+
+/* Last kernel that accepted a BLAS/LAPACK op in this TU/thread. 0 = none. */
+NW_INLINE nw_backend_kind *nw_last_dispatch_slot_(void) {
+    static NW_TLS nw_backend_kind kind;
+    return &kind;
+}
+
+NW_INLINE void nw_note_dispatch(nw_backend_kind kind) {
+    *nw_last_dispatch_slot_() = kind;
+}
+
+NW_INLINE nw_backend_kind nw_last_dispatch(void) {
+    return *nw_last_dispatch_slot_();
+}
+
+#undef NW_TLS
+
+#ifdef __cplusplus
 }
 #endif
 

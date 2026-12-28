@@ -72,9 +72,12 @@ allocator. Alignment is a power of two.
 `nw_backend_active_info` ORs compile-time `NW_CAP_ISA` / `NW_CAP_CBLAS`
 and names the preferred kind (D016). Strict CBLAS (`NW_BLAS_BACKEND=
 NW_BLAS_CBLAS`) returns `NW_UNSUPPORTED` when a view is not
-BLAS-representable. AUTO falls back to ISA then scalar. No silent
-fallback off a requested CBLAS backend. CUDA is an explicit compiled
-adapter (D017), not AUTO dispatch; query `nw_cuda_backend_info`.
+BLAS-representable, including small problems; AUTO size cutoffs do
+not apply (D025). `NW_BLAS_ISA` never calls CBLAS. AUTO falls back
+to ISA then scalar. No silent fallback off a requested CBLAS backend.
+`nw_last_dispatch()` is the kernel that accepted the last op in this
+TU. CUDA is an explicit compiled adapter (D017), not AUTO dispatch;
+query `nw_cuda_backend_info`.
 Optional LAPACKE (D018) dispatches Cholesky only; it ORs
 `NW_CAP_LAPACK` into `nw_backend_active_caps` and does not change
 the BLAS kind. SIMD geometry (D019) uses the same compile-time ISA
@@ -82,8 +85,9 @@ flags as BLAS; vec3 loads never overread the 12-byte struct.
 Packing scratch (D020) is additive: `nw_gemm_packed_*` takes a
 caller `nw_workspace`; `nw_gemm_*` never packs. AVX-512 BLAS (D021)
 is compile-gated on `__AVX512F__` and uses the same ISA dispatch.
-Host snapshots (`docs/baselines.md`, D024) are wall-clock records from
-`wangbench` / `wangbench_scalar`; they are not correctness tests.
+Host snapshots (`docs/baselines.md`, D024/D025) are wall-clock records
+from `wangbench` / `wangbench_scalar` / `wangbench_isa` /
+`wangbench_cblas`; they are not correctness tests.
 
 ## Thread safety
 
