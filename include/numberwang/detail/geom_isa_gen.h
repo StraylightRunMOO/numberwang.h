@@ -40,7 +40,7 @@ NW_INLINE NW_QUAT nw_geom_isa_q_store_f32(float32x4_t v) {
 
 #define NW_GEOM_ISA 1
 
-#elif NW_GEOM_PREC == 32 && NW_HAS_AVX2
+#elif NW_GEOM_PREC == 32 && (NW_HAS_AVX2 || NW_HAS_AVX512)
 
 NW_INLINE __m128 nw_geom_isa_v3_load_f32(NW_V3 a) {
     return _mm_setr_ps(a.x, a.y, a.z, 0.0f);
@@ -88,7 +88,7 @@ NW_INLINE float64x2_t nw_geom_isa_v3_loadxy_f64(NW_V3 a) {
 #define NW_GEOM_ISA 1
 #define NW_GEOM_ISA_F64_NEON 1
 
-#elif NW_GEOM_PREC == 64 && NW_HAS_AVX2
+#elif NW_GEOM_PREC == 64 && (NW_HAS_AVX2 || NW_HAS_AVX512)
 
 NW_INLINE __m256d nw_geom_isa_v3_load_f64(NW_V3 a) {
     return _mm256_setr_pd(a.x, a.y, a.z, 0.0);
@@ -223,7 +223,7 @@ NW_INLINE NW_REAL NW_PASTE2(nw_geom_isa_quat_dot_, NW_SFX)(NW_QUAT a, NW_QUAT b)
     return vget_lane_f32(s, 0);
 }
 
-#elif NW_GEOM_PREC == 32 && NW_HAS_AVX2
+#elif NW_GEOM_PREC == 32 && (NW_HAS_AVX2 || NW_HAS_AVX512)
 
 NW_INLINE NW_V3 NW_PASTE2(nw_geom_isa_vec3_add_, NW_SFX)(NW_V3 a, NW_V3 b) {
     return nw_geom_isa_v3_store_f32(_mm_add_ps(nw_geom_isa_v3_load_f32(a),

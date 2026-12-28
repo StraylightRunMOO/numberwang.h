@@ -27,3 +27,5 @@ P9F SIMD geometry lives in `geom.h` / `detail/geom_isa_gen.h`
 (NEON / AVX2 vec3 and quat; D019).
 P9G packing scratch lives in `blas.h` (`nw_pack_mat_f32`,
 `nw_gemm_packed_f64`, `nw_pack_vec_c32`, ...; D020).
+P9H AVX-512 BLAS lives in `detail/blas_isa_gen.h` (`__AVX512F__`,
+16-wide f32 / 8-wide f64, AVX2 remainder; D021).

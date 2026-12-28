@@ -75,6 +75,7 @@ P2 rewrite in `blas.h`: `nw_copy_*`, `nw_fill_*`, `nw_scal_*`, `nw_axpy_*`,
 `nw_cmat_blas_contiguous_*`, `nw_pack_mat_*`/`nw_pack_mat_work_*`,
 `nw_pack_vec_*`/`nw_pack_vec_work_*`, `nw_unpack_vec_*`,
 `nw_gemm_pack_work_*`, `nw_gemm_packed_work_*`, `nw_gemm_packed_*`.
+P9H AVX-512 (D021) in `detail/blas_isa_gen.h` when `__AVX512F__`.
 Fixed-size vec2/3/4 kernels remain later.
 
 ## Complex arithmetic — rewrite (P2 scalars)

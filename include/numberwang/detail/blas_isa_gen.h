@@ -1,5 +1,6 @@
 /*
- * Included from blas_gen.h. Unit-stride real ISA kernels (NEON / AVX2).
+ * Included from blas_gen.h. Unit-stride real ISA kernels
+ * (NEON / AVX-512 / AVX2). AVX-512 is selected before AVX2.
  * Returns 1 if the call was fully executed, 0 if the scalar path should run.
  * Does not mutate outputs when returning 0.
  */
@@ -42,6 +43,84 @@ NW_INLINE double nw_isa_hsum_f64(float64x2_t v) {
     return vgetq_lane_f64(v, 0) + vgetq_lane_f64(v, 1);
 }
 #  define NW_VHADD(v) nw_isa_hsum_f64(v)
+
+#elif NW_ISA_PREC == 32 && NW_HAS_AVX512
+#  define NW_ISA_OK 1
+#  define NW_VLEN 16u
+#  define nw_isa_v __m512
+#  define NW_VLOAD(p) _mm512_loadu_ps(p)
+#  define NW_VSTORE(p, v) _mm512_storeu_ps((p), (v))
+#  define NW_VDUP(x) _mm512_set1_ps(x)
+#  define NW_VZERO _mm512_setzero_ps()
+#  define NW_VFMA(acc, a, b) _mm512_fmadd_ps((a), (b), (acc))
+#  define NW_VMUL(a, b) _mm512_mul_ps((a), (b))
+NW_INLINE float nw_isa_hsum_f32(__m512 v) {
+    __m256 lo = _mm512_castps512_ps256(v);
+    __m256 hi = _mm256_castpd_ps(_mm512_extractf64x4_pd(_mm512_castps_pd(v), 1));
+    __m256 s256 = _mm256_add_ps(lo, hi);
+    __m128 s = _mm_add_ps(_mm256_castps256_ps128(s256), _mm256_extractf128_ps(s256, 1));
+    s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+    s = _mm_add_ss(s, _mm_shuffle_ps(s, s, 1));
+    return _mm_cvtss_f32(s);
+}
+#  define NW_VHADD(v) nw_isa_hsum_f32(v)
+#  if NW_HAS_AVX2
+#    define NW_VLEN2 8u
+#    define nw_isa_v2 __m256
+#    define NW_VLOAD2(p) _mm256_loadu_ps(p)
+#    define NW_VSTORE2(p, v) _mm256_storeu_ps((p), (v))
+#    define NW_VDUP2(x) _mm256_set1_ps(x)
+#    define NW_VZERO2 _mm256_setzero_ps()
+#    define NW_VFMA2(acc, a, b) _mm256_fmadd_ps((a), (b), (acc))
+#    define NW_VMUL2(a, b) _mm256_mul_ps((a), (b))
+NW_INLINE float nw_isa_hsum256_f32(__m256 v) {
+    __m128 lo = _mm256_castps256_ps128(v);
+    __m128 hi = _mm256_extractf128_ps(v, 1);
+    __m128 s = _mm_add_ps(lo, hi);
+    s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+    s = _mm_add_ss(s, _mm_shuffle_ps(s, s, 1));
+    return _mm_cvtss_f32(s);
+}
+#    define NW_VHADD2(v) nw_isa_hsum256_f32(v)
+#  endif
+
+#elif NW_ISA_PREC == 64 && NW_HAS_AVX512
+#  define NW_ISA_OK 1
+#  define NW_VLEN 8u
+#  define nw_isa_v __m512d
+#  define NW_VLOAD(p) _mm512_loadu_pd(p)
+#  define NW_VSTORE(p, v) _mm512_storeu_pd((p), (v))
+#  define NW_VDUP(x) _mm512_set1_pd(x)
+#  define NW_VZERO _mm512_setzero_pd()
+#  define NW_VFMA(acc, a, b) _mm512_fmadd_pd((a), (b), (acc))
+#  define NW_VMUL(a, b) _mm512_mul_pd((a), (b))
+NW_INLINE double nw_isa_hsum_f64(__m512d v) {
+    __m256d lo = _mm512_castpd512_pd256(v);
+    __m256d hi = _mm512_extractf64x4_pd(v, 1);
+    __m256d s256 = _mm256_add_pd(lo, hi);
+    __m128d s = _mm_add_pd(_mm256_castpd256_pd128(s256), _mm256_extractf128_pd(s256, 1));
+    s = _mm_add_sd(s, _mm_unpackhi_pd(s, s));
+    return _mm_cvtsd_f64(s);
+}
+#  define NW_VHADD(v) nw_isa_hsum_f64(v)
+#  if NW_HAS_AVX2
+#    define NW_VLEN2 4u
+#    define nw_isa_v2 __m256d
+#    define NW_VLOAD2(p) _mm256_loadu_pd(p)
+#    define NW_VSTORE2(p, v) _mm256_storeu_pd((p), (v))
+#    define NW_VDUP2(x) _mm256_set1_pd(x)
+#    define NW_VZERO2 _mm256_setzero_pd()
+#    define NW_VFMA2(acc, a, b) _mm256_fmadd_pd((a), (b), (acc))
+#    define NW_VMUL2(a, b) _mm256_mul_pd((a), (b))
+NW_INLINE double nw_isa_hsum256_f64(__m256d v) {
+    __m128d lo = _mm256_castpd256_pd128(v);
+    __m128d hi = _mm256_extractf128_pd(v, 1);
+    __m128d s = _mm_add_pd(lo, hi);
+    s = _mm_add_sd(s, _mm_unpackhi_pd(s, s));
+    return _mm_cvtsd_f64(s);
+}
+#    define NW_VHADD2(v) nw_isa_hsum256_f64(v)
+#  endif
 
 #elif NW_ISA_PREC == 32 && NW_HAS_AVX2
 #  define NW_ISA_OK 1
@@ -110,6 +189,16 @@ NW_INLINE int NW_PASTE2(nw_axpy_try_isa_, NW_SFX)(NW_SCALAR alpha, NW_CVEC x, NW
         nw_isa_v vy = NW_VLOAD(yp + i);
         NW_VSTORE(yp + i, NW_VFMA(vy, va, vx));
     }
+#ifdef NW_VLEN2
+    {
+        nw_isa_v2 va2 = NW_VDUP2(alpha);
+        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+            nw_isa_v2 vx = NW_VLOAD2(xp + i);
+            nw_isa_v2 vy = NW_VLOAD2(yp + i);
+            NW_VSTORE2(yp + i, NW_VFMA2(vy, va2, vx));
+        }
+    }
+#endif
     for (; i < n; ++i) {
         yp[i] = NW_ADD(yp[i], NW_MUL(alpha, xp[i]));
     }
@@ -137,6 +226,14 @@ NW_INLINE int NW_PASTE2(nw_scal_try_isa_, NW_SFX)(NW_SCALAR alpha, NW_VEC x) {
     for (; i + NW_VLEN <= n; i += NW_VLEN) {
         NW_VSTORE(xp + i, NW_VMUL(va, NW_VLOAD(xp + i)));
     }
+#ifdef NW_VLEN2
+    {
+        nw_isa_v2 va2 = NW_VDUP2(alpha);
+        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+            NW_VSTORE2(xp + i, NW_VMUL2(va2, NW_VLOAD2(xp + i)));
+        }
+    }
+#endif
     for (; i < n; ++i) {
         xp[i] = NW_MUL(alpha, xp[i]);
     }
@@ -167,6 +264,14 @@ NW_INLINE int NW_PASTE2(nw_fill_try_isa_, NW_SFX)(NW_VEC y, NW_SCALAR alpha) {
     for (; i + NW_VLEN <= n; i += NW_VLEN) {
         NW_VSTORE(yp + i, va);
     }
+#ifdef NW_VLEN2
+    {
+        nw_isa_v2 va2 = NW_VDUP2(alpha);
+        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+            NW_VSTORE2(yp + i, va2);
+        }
+    }
+#endif
     for (; i < n; ++i) {
         yp[i] = alpha;
     }
@@ -197,6 +302,15 @@ NW_INLINE int NW_PASTE2(nw_dotu_try_isa_, NW_SFX)(NW_CVEC x, NW_CVEC y, NW_SCALA
         vacc = NW_VFMA(vacc, NW_VLOAD(xp + i), NW_VLOAD(yp + i));
     }
     acc = NW_VHADD(vacc);
+#ifdef NW_VLEN2
+    {
+        nw_isa_v2 vacc2 = NW_VZERO2;
+        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+            vacc2 = NW_VFMA2(vacc2, NW_VLOAD2(xp + i), NW_VLOAD2(yp + i));
+        }
+        acc = NW_ADD(acc, NW_VHADD2(vacc2));
+    }
+#endif
     for (; i < n; ++i) {
         acc = NW_ADD(acc, NW_MUL(xp[i], yp[i]));
     }
@@ -234,6 +348,15 @@ NW_INLINE int NW_PASTE2(nw_gemv_try_isa_, NW_SFX)(nw_trans trans, NW_SCALAR alph
                 vacc = NW_VFMA(vacc, NW_VLOAD(row + j), NW_VLOAD(x.data + j));
             }
             acc = NW_VHADD(vacc);
+#ifdef NW_VLEN2
+            {
+                nw_isa_v2 vacc2 = NW_VZERO2;
+                for (; j + NW_VLEN2 <= aop.cols; j += NW_VLEN2) {
+                    vacc2 = NW_VFMA2(vacc2, NW_VLOAD2(row + j), NW_VLOAD2(x.data + j));
+                }
+                acc = NW_ADD(acc, NW_VHADD2(vacc2));
+            }
+#endif
             for (; j < aop.cols; ++j) {
                 acc = NW_ADD(acc, NW_MUL(row[j], x.data[j]));
             }
@@ -265,6 +388,15 @@ NW_INLINE int NW_PASTE2(nw_gemv_try_isa_, NW_SFX)(nw_trans trans, NW_SCALAR alph
                 nw_isa_v vy = NW_VLOAD(y.data + i);
                 NW_VSTORE(y.data + i, NW_VFMA(vy, va, NW_VLOAD(col + i)));
             }
+#ifdef NW_VLEN2
+            {
+                nw_isa_v2 va2 = NW_VDUP2(ax);
+                for (; i + NW_VLEN2 <= aop.rows; i += NW_VLEN2) {
+                    nw_isa_v2 vy = NW_VLOAD2(y.data + i);
+                    NW_VSTORE2(y.data + i, NW_VFMA2(vy, va2, NW_VLOAD2(col + i)));
+                }
+            }
+#endif
             for (; i < aop.rows; ++i) {
                 y.data[i] = NW_ADD(y.data[i], NW_MUL(ax, col[i]));
             }
@@ -328,6 +460,14 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
                 for (; j + NW_VLEN <= c.cols; j += NW_VLEN) {
                     NW_VSTORE(row + j, NW_VMUL(vb, NW_VLOAD(row + j)));
                 }
+#ifdef NW_VLEN2
+                {
+                    nw_isa_v2 vb2 = NW_VDUP2(beta);
+                    for (; j + NW_VLEN2 <= c.cols; j += NW_VLEN2) {
+                        NW_VSTORE2(row + j, NW_VMUL2(vb2, NW_VLOAD2(row + j)));
+                    }
+                }
+#endif
                 for (; j < c.cols; ++j) {
                     row[j] = NW_MUL(beta, row[j]);
                 }
@@ -340,6 +480,14 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
                 for (; i + NW_VLEN <= c.rows; i += NW_VLEN) {
                     NW_VSTORE(col + i, NW_VMUL(vb, NW_VLOAD(col + i)));
                 }
+#ifdef NW_VLEN2
+                {
+                    nw_isa_v2 vb2 = NW_VDUP2(beta);
+                    for (; i + NW_VLEN2 <= c.rows; i += NW_VLEN2) {
+                        NW_VSTORE2(col + i, NW_VMUL2(vb2, NW_VLOAD2(col + i)));
+                    }
+                }
+#endif
                 for (; i < c.rows; ++i) {
                     col[i] = NW_MUL(beta, col[i]);
                 }
@@ -358,6 +506,15 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
                     nw_isa_v vc = NW_VLOAD(ci + j);
                     NW_VSTORE(ci + j, NW_VFMA(vc, va, NW_VLOAD(bk + j)));
                 }
+#ifdef NW_VLEN2
+                {
+                    nw_isa_v2 va2 = NW_VDUP2(aik);
+                    for (; j + NW_VLEN2 <= c.cols; j += NW_VLEN2) {
+                        nw_isa_v2 vc = NW_VLOAD2(ci + j);
+                        NW_VSTORE2(ci + j, NW_VFMA2(vc, va2, NW_VLOAD2(bk + j)));
+                    }
+                }
+#endif
                 for (; j < c.cols; ++j) {
                     ci[j] = NW_ADD(ci[j], NW_MUL(aik, bk[j]));
                 }
@@ -376,6 +533,15 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
                 nw_isa_v vc = NW_VLOAD(cj + i);
                 NW_VSTORE(cj + i, NW_VFMA(vc, vb, NW_VLOAD(ak + i)));
             }
+#ifdef NW_VLEN2
+            {
+                nw_isa_v2 vb2 = NW_VDUP2(bkj);
+                for (; i + NW_VLEN2 <= c.rows; i += NW_VLEN2) {
+                    nw_isa_v2 vc = NW_VLOAD2(cj + i);
+                    NW_VSTORE2(cj + i, NW_VFMA2(vc, vb2, NW_VLOAD2(ak + i)));
+                }
+            }
+#endif
             for (; i < c.rows; ++i) {
                 cj[i] = NW_ADD(cj[i], NW_MUL(ak[i], bkj));
             }
@@ -405,4 +571,15 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
 #  undef NW_VFMA
 #  undef NW_VMUL
 #  undef NW_VHADD
+#endif
+#ifdef NW_VLEN2
+#  undef NW_VLEN2
+#  undef nw_isa_v2
+#  undef NW_VLOAD2
+#  undef NW_VSTORE2
+#  undef NW_VDUP2
+#  undef NW_VZERO2
+#  undef NW_VFMA2
+#  undef NW_VMUL2
+#  undef NW_VHADD2
 #endif

@@ -76,7 +76,8 @@ Optional LAPACKE (D018) dispatches Cholesky only; it ORs
 the BLAS kind. SIMD geometry (D019) uses the same compile-time ISA
 flags as BLAS; vec3 loads never overread the 12-byte struct.
 Packing scratch (D020) is additive: `nw_gemm_packed_*` takes a
-caller `nw_workspace`; `nw_gemm_*` never packs.
+caller `nw_workspace`; `nw_gemm_*` never packs. AVX-512 BLAS (D021)
+is compile-gated on `__AVX512F__` and uses the same ISA dispatch.
 
 ## Thread safety
 

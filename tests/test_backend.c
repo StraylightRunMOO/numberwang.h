@@ -27,13 +27,13 @@ int test_backend(void) {
         nw_backend_info active = nw_backend_active_info();
         ASSERT(active.abi_version == NW_BACKEND_ABI_VERSION);
         ASSERT((active.caps & NW_CAP_BLAS3) != 0);
-#if NW_HAS_NEON || NW_HAS_AVX2
+#if NW_HAS_NEON || NW_HAS_AVX512 || NW_HAS_AVX2
         ASSERT((active.caps & NW_CAP_ISA) != 0);
 #endif
 #ifdef NW_HAVE_CBLAS
         ASSERT((active.caps & NW_CAP_CBLAS) != 0);
         ASSERT(active.kind == (uint32_t)NW_BACKEND_CBLAS);
-#elif NW_HAS_NEON || NW_HAS_AVX2
+#elif NW_HAS_NEON || NW_HAS_AVX512 || NW_HAS_AVX2
         ASSERT(active.kind == (uint32_t)NW_BACKEND_ISA);
 #else
         ASSERT(active.kind == (uint32_t)NW_BACKEND_SCALAR);

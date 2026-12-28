@@ -92,7 +92,7 @@ NW_INLINE nw_backend_info nw_backend_scalar_info(void) {
 
 NW_INLINE uint32_t nw_backend_active_caps(void) {
     uint32_t caps = nw_backend_scalar_caps();
-#if NW_HAS_NEON || NW_HAS_AVX2
+#if NW_HAS_NEON || NW_HAS_AVX512 || NW_HAS_AVX2
     caps |= NW_CAP_ISA;
 #endif
 #ifdef NW_HAVE_CBLAS
@@ -117,7 +117,7 @@ NW_INLINE nw_backend_info nw_backend_active_info(void) {
     info.kind = (uint32_t)NW_BACKEND_SCALAR;
 #elif defined(NW_HAVE_CBLAS)
     info.kind = (uint32_t)NW_BACKEND_CBLAS;
-#elif NW_HAS_NEON || NW_HAS_AVX2
+#elif NW_HAS_NEON || NW_HAS_AVX512 || NW_HAS_AVX2
     info.kind = (uint32_t)NW_BACKEND_ISA;
 #else
     info.kind = (uint32_t)NW_BACKEND_SCALAR;

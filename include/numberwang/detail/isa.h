@@ -13,7 +13,7 @@
 #if NW_HAS_NEON
 #  include <arm_neon.h>
 #endif
-#if NW_HAS_AVX2
+#if NW_HAS_AVX512 || NW_HAS_AVX2
 #  include <immintrin.h>
 #endif
 
@@ -23,7 +23,7 @@
 #  define NW_HAS_NEON_F64 0
 #endif
 
-#define NW_HAS_ISA_F32 ((NW_HAS_NEON) || (NW_HAS_AVX2))
-#define NW_HAS_ISA_F64 ((NW_HAS_NEON_F64) || (NW_HAS_AVX2))
+#define NW_HAS_ISA_F32 ((NW_HAS_NEON) || (NW_HAS_AVX512) || (NW_HAS_AVX2))
+#define NW_HAS_ISA_F64 ((NW_HAS_NEON_F64) || (NW_HAS_AVX512) || (NW_HAS_AVX2))
 
 #endif /* NUMBERWANG_DETAIL_ISA_H */

@@ -162,7 +162,7 @@ validates the view contract first, then dispatches:
 - `NW_BLAS_AUTO` (default): official CBLAS if `NW_HAVE_CBLAS`, the
   layout is BLAS-contiguous (or BLAS1 with positive `inc`), and the
   problem is large enough (`NW_CBLAS_VEC_MIN` / `NW_CBLAS_GEMM_MIN`),
-  else ISA (NEON / AVX2) for unit-stride real kernels, else scalar.
+  else ISA (NEON / AVX-512 / AVX2) for unit-stride real kernels, else scalar.
 - `NW_BLAS_BACKEND=NW_BLAS_SCALAR`: scalar loops only.
 - `NW_BLAS_BACKEND=NW_BLAS_ISA`: ISA then scalar.
 - `NW_BLAS_BACKEND=NW_BLAS_CBLAS`: CBLAS or `NW_UNSUPPORTED`. No
@@ -176,13 +176,17 @@ oversized dimensions skip CBLAS (AUTO) or return `NW_UNSUPPORTED`
 (strict CBLAS).
 
 ISA kernels are compiled only when the compiler already defines the
-ISA (`__ARM_NEON` / `__AVX2__`). Unaligned loads. No overreads.
-FMA is used when `__FMA__` or `__ARM_FEATURE_FMA` is set; results
-match the scalar contract within the documented BLAS tolerances.
+ISA (`__ARM_NEON` / `__AVX512F__` / `__AVX2__`). Unaligned loads.
+No overreads. AVX-512 is selected before AVX2 and uses FMA
+(`_mm512_fmadd_*`; AVX-512F includes FMA). AVX2 remainder covers
+widths 8–15 (f32) and 4–7 (f64) so small problems do not fall off
+the vector path. AVX2 FMA follows `__FMA__`; NEON FMA follows
+`__ARM_FEATURE_FMA`. Results match the scalar contract within the
+documented BLAS tolerances.
 
-AVX-512 stays later. SIMD geometry is P9F (D019). Packing scratch is
-P9G (D020). CUDA is P9D (D017). LAPACK is P9E (D018). The default
-build stays offline.
+AVX-512 BLAS is P9H (D021). SIMD geometry is P9F (D019). Packing
+scratch is P9G (D020). CUDA is P9D (D017). LAPACK is P9E (D018).
+The default build stays offline.
 
 ## D017 — CUDA adapter (P9D)
 
@@ -273,7 +277,8 @@ struct. Quaternions are four components; `vld1q` / `_mm_loadu_ps` /
 Rotate is the Hamilton sandwich `q ⊗ [v,0] ⊗ q*` (same as scalar,
 including non-unit q). FMA follows `NW_HAS_FMA`. Results match the
 scalar formulae within a few ulps. AVX-512 geometry and AoS batch
-kernels stay later.
+kernels stay later; an AVX-512-only build still uses the 128/256-bit
+x86 kernels (D021).
 
 ## D020 — packing scratch (P9G)
 
@@ -301,3 +306,18 @@ Packed C is copied back. Workspace is marked and rewound. `ws ==
 NULL` with no packing needed is a plain `nw_gemm_*`. No VLA,
 `alloca`, or thread-local buffer. CUDA row-major Cholesky stays
 `NW_UNSUPPORTED` (D017).
+
+## D021 — AVX-512 BLAS (P9H)
+
+When the compiler already defines `__AVX512F__`, unit-stride real
+BLAS uses 16-wide binary32 and 8-wide binary64 kernels
+(`__m512` / `__m512d`). AVX-512 is selected before AVX2. Loads and
+stores are unaligned. FMA is always used on this path. A following
+AVX2 remainder (`NW_VLEN2`) keeps 8–15 (f32) and 4–7 (f64) on the
+vector path; the scalar tail is shorter than one AVX2 vector.
+
+No extra CMake option and no new capability bit; `NW_CAP_ISA`
+already covers this. `NW_HAS_AVX512` is set in `config.h` from
+`__AVX512F__`. Geometry keeps the 128/256-bit x86 kernels (a single
+vec3 is 12 bytes). AVX-512 geometry / masked tails / AVX-512VL
+scatter stay later. Runtime tests require an AVX-512 host.

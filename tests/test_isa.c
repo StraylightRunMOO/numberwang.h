@@ -35,28 +35,52 @@ static int near_f64_local(double a, double b, double scale) {
 }
 
 static int test_axpy_tail(void) {
-    float x[17];
-    float y[17];
-    float yref[17];
+    /* 31 = 1 AVX-512 vector + remainder, 3 AVX2, 7 NEON. */
+    enum { N = 31 };
+    float x[N];
+    float y[N];
+    float yref[N];
     nw_vec_f32 vx, vy;
     size_t i;
 
-    for (i = 0; i < 17; ++i) {
+    for (i = 0; i < (size_t)N; ++i) {
         x[i] = isa_f32();
         y[i] = isa_f32();
         yref[i] = y[i] + 2.5f * x[i];
     }
-    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, 17), NW_OK);
-    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, 17), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vx, x, (size_t)N), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_from_span(&vy, y, (size_t)N), NW_OK);
     ASSERT_EQ_STATUS(nw_axpy_f32(2.5f, nw_vec_f32_as_const(vx), vy), NW_OK);
-    for (i = 0; i < 17; ++i) {
+    for (i = 0; i < (size_t)N; ++i) {
         ASSERT(near_f32_local(y[i], yref[i], yref[i]));
     }
     return 0;
 }
 
+static int test_axpy_f64_tail(void) {
+    enum { N = 19 };
+    double x[N];
+    double y[N];
+    double yref[N];
+    nw_vec_f64 vx, vy;
+    size_t i;
+
+    for (i = 0; i < (size_t)N; ++i) {
+        x[i] = isa_f64();
+        y[i] = isa_f64();
+        yref[i] = y[i] - 1.5 * x[i];
+    }
+    ASSERT_EQ_STATUS(nw_vec_f64_from_span(&vx, x, (size_t)N), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f64_from_span(&vy, y, (size_t)N), NW_OK);
+    ASSERT_EQ_STATUS(nw_axpy_f64(-1.5, nw_vec_f64_as_const(vx), vy), NW_OK);
+    for (i = 0; i < (size_t)N; ++i) {
+        ASSERT(near_f64_local(y[i], yref[i], yref[i]));
+    }
+    return 0;
+}
+
 static int test_gemm_rect(void) {
-    enum { M = 17, K = 13, N = 11 };
+    enum { M = 17, K = 13, N = 19 };
     float A[M * K];
     float B[K * N];
     float C[M * N];
@@ -153,7 +177,14 @@ static int test_strided_axpy_still_works(void) {
 }
 
 int test_isa(void) {
+#if NW_HAS_AVX512
+    ASSERT(NW_SIMD_WIDTH_F32 == 16);
+    ASSERT(NW_SIMD_WIDTH_F64 == 8);
+#endif
     if (test_axpy_tail() != 0) {
+        return 1;
+    }
+    if (test_axpy_f64_tail() != 0) {
         return 1;
     }
     if (test_gemm_rect() != 0) {
