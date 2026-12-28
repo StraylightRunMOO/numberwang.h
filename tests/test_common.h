@@ -38,5 +38,6 @@ int test_workspace(void);
 int test_backend(void);
 int test_blas(void);
 int test_linalg(void);
+int test_geom(void);
 
 #endif

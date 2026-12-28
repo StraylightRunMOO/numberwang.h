@@ -104,8 +104,11 @@ existed in mathbits (R08); they do now.
 
 ## Geometry — rewrite (P4)
 
-`quat_f`/`quat_d`, `rigid_f`, `aabb_f`, `sphere_f`, and operations. Layout
-xyzw matches Lagrange `lg_quat_t` by field, not by pointer-cast promise.
+P4 in `geom.h`: `nw_vec3_*`, `nw_quat_*`, `nw_rigid_*`, `nw_aabb_*`,
+`nw_sphere_*`, `nw_so3_exp/log_*`, `nw_se3_exp/log_*`, right perturbation.
+`f32`/`f64`. xyzw matches Lagrange `lg_quat_t` by field, not by
+pointer-cast promise (D011). Integrators that lived in mathbits
+`geometry.h` move to P6.
 
 ## Integrators — rewrite (P6)
 

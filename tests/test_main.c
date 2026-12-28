@@ -11,6 +11,7 @@ int main(void) {
     rc |= test_backend();
     rc |= test_blas();
     rc |= test_linalg();
+    rc |= test_geom();
     if (rc == 0) {
         printf("all tests passed\n");
     }

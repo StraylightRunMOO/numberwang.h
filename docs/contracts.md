@@ -1,4 +1,4 @@
-# Numberwang contracts (P0–P3)
+# Numberwang contracts (P0–P4)
 
 Normative for implementation. Public APIs document purpose, shape, precision,
 ownership, lifetime, alignment, aliasing, errors, thread safety, and
@@ -162,3 +162,22 @@ is `NW_NO_CONVERGENCE`. `V` requires workspace of `n × n` scalars.
 
 LDLT, eigen, `pinv`, condition estimates, right `Q` apply, and
 underdetermined (`LQ`) least squares are not in this slice.
+
+## Geometry (P4)
+
+Fixed-size `nw_vec3_*`, `nw_quat_*`, `nw_rigid_*`, `nw_aabb_*`,
+`nw_sphere_*` in `geom.h`, `f32` and `f64`. Conventions are D011.
+
+Closed algebraic ops (`add`, `mul`, `rotate`, `cross`, rigid compose)
+return values. Operations that can fail (`normalize`, `from_axis_angle`
+of a zero axis with nonzero angle, `from_two_vectors` of a zero vector,
+`so3_exp/log`, `se3_exp/log`, `slerp`, `aabb_from_points`) take an
+out-pointer and return `nw_status`. A zero quaternion or vector to
+normalize is `NW_INVALID_ARGUMENT`, not a silent identity.
+
+`nw_so3_exp_*` / `nw_so3_log_*` are the quaternion exponential and
+principal logarithm. `nw_se3_exp_*` uses the SO(3) left Jacobian:
+`t = J_l(ω) v`. Right perturbation is `nw_quat_*_plus` /
+`nw_rigid_*_plus`. Bounding volumes do not allocate.
+
+Vec2/vec4, SIMD geometry, and ODE integrators are later (P6/P9).

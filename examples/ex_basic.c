@@ -50,6 +50,18 @@ int main(void) {
         }
         printf("chol solve x=[%.4f %.4f]\n", (double)rhs[0], (double)rhs[1]);
     }
+    {
+        nw_quat_f32 q;
+        nw_vec3_f32 r;
+        st = nw_quat_f32_from_axis_angle(nw_vec3_f32_new(0, 1, 0), (float)NW_PI_2, &q);
+        if (st != NW_OK) {
+            fprintf(stderr, "quat failed: %s\n", nw_status_string(st));
+            return 1;
+        }
+        r = nw_quat_f32_rotate(q, nw_vec3_f32_new(1, 0, 0));
+        printf("quat +90 y: (1,0,0)->(%.1f %.1f %.1f)\n",
+               (double)r.x, (double)r.y, (double)r.z);
+    }
     printf("backend kind=%u caps=0x%x\n", info.kind, info.caps);
     return 0;
 }

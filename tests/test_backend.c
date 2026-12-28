@@ -12,6 +12,7 @@ int test_backend(void) {
     ASSERT((info.caps & NW_CAP_BLAS2) != 0);
     ASSERT((info.caps & NW_CAP_BLAS3) != 0);
     ASSERT((info.caps & NW_CAP_FACTOR) != 0);
+    ASSERT((info.caps & NW_CAP_GEOM) != 0);
     printf("PASS test_backend\n");
     return 0;
 }

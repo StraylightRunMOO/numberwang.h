@@ -60,3 +60,16 @@ Matrix vs matrix/vector uses a bounding storage span (`nw_rect_span_overlap`),
 which is conservative for padded disjoint blocks. Exact in-place exceptions
 are listed per operation in `docs/contracts.md`. Negative strides remain
 `NW_UNSUPPORTED`.
+
+## D011 — Geometry conventions
+
+Right-handed. Active rotation: `q` rotates `v` as `q ⊗ [v,0] ⊗ q*`.
+Hamilton product. Storage is xyzw, identity `(0,0,0,1)`. Field layout
+matches Lagrange `lg_vec3_t` / `lg_quat_t`; Numberwang does not promise
+pointer-cast compatibility.
+
+Composition `mul(a,b)` applies `b` then `a`. Manifold perturbation is
+right / body-frame: `q ⊕ δ = q ⊗ Exp(δ)`, `T ⊕ ξ = T Exp(ξ)`. `q` and
+`-q` are the same rotation; `nw_so3_log_*` returns the principal vector
+with `||ω|| ≤ π` (canonical `w ≥ 0`). Small-angle Exp/Log use a series.
+Integrators stay in P6. SIMD geometry stays in P9.

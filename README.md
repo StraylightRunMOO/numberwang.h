@@ -38,10 +38,11 @@ include/numberwang/
   core.h         checked size arithmetic, nw_c32/c64
   view.h         const/mutable vec/mat views
   workspace.h    caller-owned bump arena
-  backend.h      capability bits (scalar BLAS + factorizations)
+  backend.h      capability bits (BLAS, factorizations, geometry)
   scalar.h       scalar helpers, c32/c64 arithmetic
   blas.h         strided BLAS 1/2/3 (scalar reference)
   linalg.h       dense factorizations (chol, LU, QR, lstsq, SVD)
+  geom.h         vec3, quat, SO(3)/SE(3), AABB, sphere
   number_abi.h   frozen Straylight storage ABI v1 (mb_*)
 ```
 
@@ -73,9 +74,9 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 ## Status
 
-P0 contracts, P1 views/workspace, P2 scalar BLAS, and P3 dense factorizations
-are in tree. Geometry, AD, ODE, and optimization come after those gates. See
-[docs/roadmap.md](docs/roadmap.md).
+P0 contracts, P1 views/workspace, P2 scalar BLAS, P3 dense factorizations,
+and P4 geometry/manifolds are in tree. Differentiation, ODE, and
+optimization come after those gates. See [docs/roadmap.md](docs/roadmap.md).
 
 Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
 this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.
