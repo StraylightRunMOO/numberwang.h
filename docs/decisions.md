@@ -73,3 +73,24 @@ right / body-frame: `q ⊕ δ = q ⊗ Exp(δ)`, `T ⊕ ξ = T Exp(ξ)`. `q` and
 `-q` are the same rotation; `nw_so3_log_*` returns the principal vector
 with `||ω|| ≤ π` (canonical `w ≥ 0`). Small-angle Exp/Log use a series.
 Integrators stay in P6. SIMD geometry stays in P9.
+
+## D012 — Differentiation domain policy
+
+Dual numbers are `r + e ε` with `ε² = 0`. Hyper-duals follow Fike &
+Alonso: `r + e1 ε1 + e2 ε2 + e12 ε1ε2` with `ε1² = ε2² = 0` and
+`ε1ε2 ≠ 0`. Hessian entries come from seeding `e1` on `x_i` and `e2`
+on `x_j` (`e1 = e2 = 1` on the diagonal).
+
+Domain: `sqrt` of `r < 0` is `NW_INVALID_ARGUMENT`. `log` of `r <= 0`
+is `NW_INVALID_ARGUMENT`. `div` / `inv` of `r == 0` is `NW_NONFINITE`.
+`tan` at a cosine zero is `NW_NONFINITE`. `pow` of `r < 0` is
+`NW_INVALID_ARGUMENT` (real only). `pow` of `0^0` is
+`NW_INVALID_ARGUMENT`; `0^p` for `p < 0` or `0 < p < 1` is
+`NW_NONFINITE`. `sqrt(0)` with a nonzero dual part is `NW_NONFINITE`;
+a zero dual part is the zero dual. `abs` at 0 sets perturbation parts
+to 0. `hypot` at the origin with a nonzero seed is `NW_NONFINITE`.
+
+Differentiation is opt-in via callbacks. Numberwang does not rewrite
+arbitrary C. Reverse mode is not in this slice. Complex-step is only
+for real-analytic univariate `f64` lifts. No hidden allocation; no
+dimension cap copied from Lagrange `LG_STM_MAX_DIM`.

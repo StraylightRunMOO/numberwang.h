@@ -110,6 +110,15 @@ P4 in `geom.h`: `nw_vec3_*`, `nw_quat_*`, `nw_rigid_*`, `nw_aabb_*`,
 pointer-cast promise (D011). Integrators that lived in mathbits
 `geometry.h` move to P6.
 
+## Differentiation — rewrite (P5)
+
+P5 in `ad.h`: `nw_dual_*`, `nw_hdual_*`, `nw_dual3_*`,
+`nw_jacobian_*`, `nw_gradient_*`, `nw_directional_*`, `nw_hessian_*`,
+`nw_fd_jacobian_*`, `nw_cstep_deriv_f64`. `f32`/`f64`. Dual/hyper-dual
+algebra plus caller-workspace Jacobian and Hessian. Lagrange autodiff
+CR3BP / STM RK4 / Taylor are not copied (P6 + Lagrange). Reverse mode
+later. Domain policy is D012.
+
 ## Integrators — rewrite (P6)
 
 `mathbits_integrate_euler`, `_verlet`, `_rk4` (hidden malloc R07),
@@ -137,5 +146,7 @@ not kernels. GGML job dropped from CI.
 ## Provenance
 
 All of the above is original to this repository at the pinned tag. Lagrange
-math/transform/SIMD/AD/ODE extraction is P4/P6/P10 and is **not** copied here
-yet. Do not import code with uncertain licensing.
+math/transform/SIMD/AD/ODE extraction is P4/P5/P6/P10. P4 geometry and
+P5 dual/hyper-dual/Jacobian/Hessian are in tree. CR3BP, STM RK4, and
+Taylor jets stay in Lagrange / P6. Do not import code with uncertain
+licensing.

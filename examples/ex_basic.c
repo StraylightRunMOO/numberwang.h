@@ -62,6 +62,10 @@ int main(void) {
         printf("quat +90 y: (1,0,0)->(%.1f %.1f %.1f)\n",
                (double)r.x, (double)r.y, (double)r.z);
     }
+    {
+        nw_dual_f32 d = nw_dual_f32_sq(nw_dual_f32_var(3.0f));
+        printf("dual x^2 at 3: r=%.1f e=%.1f\n", (double)d.r, (double)d.e);
+    }
     printf("backend kind=%u caps=0x%x\n", info.kind, info.caps);
     return 0;
 }

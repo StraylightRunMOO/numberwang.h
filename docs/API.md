@@ -8,3 +8,5 @@ P3 factorizations live in `include/numberwang/linalg.h` (`nw_chol_factor_f32`,
 `nw_lu_solve_c64`, `nw_qr_factor_f64`, `nw_lstsq_f32`, `nw_svd_c32`, ...).
 P4 geometry lives in `include/numberwang/geom.h` (`nw_quat_f32_rotate`,
 `nw_so3_exp_f64`, `nw_rigid_f32_mul`, ...).
+P5 differentiation lives in `include/numberwang/ad.h` (`nw_dual_f32_sq`,
+`nw_jacobian_f64`, `nw_hessian_f32`, `nw_cstep_deriv_f64`, ...).

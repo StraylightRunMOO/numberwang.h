@@ -1,4 +1,4 @@
-# Numberwang contracts (P0–P4)
+# Numberwang contracts (P0–P5)
 
 Normative for implementation. Public APIs document purpose, shape, precision,
 ownership, lifetime, alignment, aliasing, errors, thread safety, and
@@ -181,3 +181,30 @@ principal logarithm. `nw_se3_exp_*` uses the SO(3) left Jacobian:
 `nw_rigid_*_plus`. Bounding volumes do not allocate.
 
 Vec2/vec4, SIMD geometry, and ODE integrators are later (P6/P9).
+
+## Differentiation (P5)
+
+Forward-mode dual numbers, hyper-duals (Fike & Alonso), Jacobians,
+Hessians, central finite differences, and univariate complex-step in
+`ad.h`. `f32` and `f64`. Conventions are D012.
+
+Closed algebra (`add`, `mul`, `sin`, `cos`, `exp`, `sq`, `abs`) returns
+values. Domain-failing ops (`div`, `inv`, `sqrt`, `log`, `pow`, `tan`,
+`hypot`, `dual3_norm`) take an out-pointer and return `nw_status`.
+`abs` at 0 writes dual / hyper-dual perturbation parts 0.
+
+Maps are explicit callbacks (`nw_dual_map_*`, `nw_real_map_*`,
+`nw_hdual_fn_*`). Arbitrary C is not automatically differentiable.
+Jacobian `J` is row-major `m × n` with `J[i*n + j] = ∂y_i/∂x_j`.
+Hessian `H` is row-major `n × n` and is filled symmetrically.
+Gradient is Jacobian with `m = 1`. Directional derivative is one seeded
+pass. Complex-step is univariate `f64` of a real-analytic lift
+(`nw_c64_univariate_fn`); `y = Re(f(x+ih))`, `dy = Im(f)/h`.
+
+Workspace queries `nw_jacobian_work_*`, `nw_directional_work_*`,
+`nw_hessian_work_*`, `nw_fd_jacobian_work_*` fill `nw_workspace_need`.
+There is no max-dimension cap. Callback failure is propagated.
+Validation failure leaves outputs unchanged where practical; a failing
+column or seed may leave `J` / `H` partially overwritten.
+
+Reverse mode, STM/RK4, and Taylor jets of ODEs are later (P6 / later AD).
