@@ -40,7 +40,7 @@ include/numberwang/
   workspace.h    caller-owned bump arena
   backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS, CUDA, LAPACK)
   op.h           trans / uplo / diag / side
-  scalar.h       scalar helpers, c32/c64 arithmetic
+  scalar.h       scalar helpers, c32/c64 arithmetic and transcedentals
   blas.h         strided BLAS 1/2/3 (scalar / ISA / optional CBLAS)
   cuda.h         optional compiled CUDA adapter (not in the umbrella)
   linalg.h       dense factorizations (chol, LU, QR, lstsq, SVD)
@@ -79,6 +79,13 @@ The public `numberwang` INTERFACE target does not leak warning or native flags.
 
 ```cmake
 add_subdirectory(numberwang)
+target_link_libraries(app PRIVATE numberwang::numberwang)
+```
+
+Installed package:
+
+```cmake
+find_package(numberwang 0.1 REQUIRED)
 target_link_libraries(app PRIVATE numberwang::numberwang)
 ```
 

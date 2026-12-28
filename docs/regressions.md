@@ -1,8 +1,7 @@
 # Regression catalog
 
 Fixtures are pinned against tag `mathbits-0.1.0-experimental`. Tests live in
-`tests/test_regressions.c` (CTest `WILL_FAIL` until the owning phase flips
-them) plus dedicated unit tests as APIs land.
+`tests/test_regressions.c` (CTest passing catalog) plus dedicated unit tests.
 
 | ID | Contract | mathbits evidence | Owner | Status |
 |---|---|---|---|---|

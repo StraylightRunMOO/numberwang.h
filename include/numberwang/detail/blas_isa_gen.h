@@ -170,6 +170,10 @@ NW_INLINE double nw_isa_hsum_f64(__m256d v) {
 #  define NW_VHADD(v) nw_isa_hsum_f64(v)
 #endif
 
+/* size_t `i + vlen <= n` wraps; GCC 15 -Waggressive-loop-optimizations
+ * treats that overflow as UB when the loop is inlined (wangbench axpy). */
+#define NW_ISA_TRIP(i, n, vlen) ((i) < (n) && ((n) - (i)) >= (size_t)(vlen))
+
 NW_INLINE int NW_PASTE2(nw_axpy_try_isa_, NW_SFX)(NW_SCALAR alpha, NW_CVEC x, NW_VEC y) {
 #ifdef NW_ISA_OK
     size_t i;
@@ -184,7 +188,7 @@ NW_INLINE int NW_PASTE2(nw_axpy_try_isa_, NW_SFX)(NW_SCALAR alpha, NW_CVEC x, NW
     yp = y.data;
     va = NW_VDUP(alpha);
     i = 0;
-    for (; i + NW_VLEN <= n; i += NW_VLEN) {
+    for (; NW_ISA_TRIP(i, n, NW_VLEN); i += NW_VLEN) {
         nw_isa_v vx = NW_VLOAD(xp + i);
         nw_isa_v vy = NW_VLOAD(yp + i);
         NW_VSTORE(yp + i, NW_VFMA(vy, va, vx));
@@ -192,7 +196,7 @@ NW_INLINE int NW_PASTE2(nw_axpy_try_isa_, NW_SFX)(NW_SCALAR alpha, NW_CVEC x, NW
 #ifdef NW_VLEN2
     {
         nw_isa_v2 va2 = NW_VDUP2(alpha);
-        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+        for (; NW_ISA_TRIP(i, n, NW_VLEN2); i += NW_VLEN2) {
             nw_isa_v2 vx = NW_VLOAD2(xp + i);
             nw_isa_v2 vy = NW_VLOAD2(yp + i);
             NW_VSTORE2(yp + i, NW_VFMA2(vy, va2, vx));
@@ -223,13 +227,13 @@ NW_INLINE int NW_PASTE2(nw_scal_try_isa_, NW_SFX)(NW_SCALAR alpha, NW_VEC x) {
     xp = x.data;
     va = NW_VDUP(alpha);
     i = 0;
-    for (; i + NW_VLEN <= n; i += NW_VLEN) {
+    for (; NW_ISA_TRIP(i, n, NW_VLEN); i += NW_VLEN) {
         NW_VSTORE(xp + i, NW_VMUL(va, NW_VLOAD(xp + i)));
     }
 #ifdef NW_VLEN2
     {
         nw_isa_v2 va2 = NW_VDUP2(alpha);
-        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+        for (; NW_ISA_TRIP(i, n, NW_VLEN2); i += NW_VLEN2) {
             NW_VSTORE2(xp + i, NW_VMUL2(va2, NW_VLOAD2(xp + i)));
         }
     }
@@ -261,13 +265,13 @@ NW_INLINE int NW_PASTE2(nw_fill_try_isa_, NW_SFX)(NW_VEC y, NW_SCALAR alpha) {
     }
     va = NW_VDUP(alpha);
     i = 0;
-    for (; i + NW_VLEN <= n; i += NW_VLEN) {
+    for (; NW_ISA_TRIP(i, n, NW_VLEN); i += NW_VLEN) {
         NW_VSTORE(yp + i, va);
     }
 #ifdef NW_VLEN2
     {
         nw_isa_v2 va2 = NW_VDUP2(alpha);
-        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+        for (; NW_ISA_TRIP(i, n, NW_VLEN2); i += NW_VLEN2) {
             NW_VSTORE2(yp + i, va2);
         }
     }
@@ -298,14 +302,14 @@ NW_INLINE int NW_PASTE2(nw_dotu_try_isa_, NW_SFX)(NW_CVEC x, NW_CVEC y, NW_SCALA
     yp = y.data;
     vacc = NW_VZERO;
     i = 0;
-    for (; i + NW_VLEN <= n; i += NW_VLEN) {
+    for (; NW_ISA_TRIP(i, n, NW_VLEN); i += NW_VLEN) {
         vacc = NW_VFMA(vacc, NW_VLOAD(xp + i), NW_VLOAD(yp + i));
     }
     acc = NW_VHADD(vacc);
 #ifdef NW_VLEN2
     {
         nw_isa_v2 vacc2 = NW_VZERO2;
-        for (; i + NW_VLEN2 <= n; i += NW_VLEN2) {
+        for (; NW_ISA_TRIP(i, n, NW_VLEN2); i += NW_VLEN2) {
             vacc2 = NW_VFMA2(vacc2, NW_VLOAD2(xp + i), NW_VLOAD2(yp + i));
         }
         acc = NW_ADD(acc, NW_VHADD2(vacc2));
@@ -344,14 +348,14 @@ NW_INLINE int NW_PASTE2(nw_gemv_try_isa_, NW_SFX)(nw_trans trans, NW_SCALAR alph
             NW_SCALAR acc;
             size_t j = 0;
             nw_isa_v vacc = NW_VZERO;
-            for (; j + NW_VLEN <= aop.cols; j += NW_VLEN) {
+            for (; NW_ISA_TRIP(j, aop.cols, NW_VLEN); j += NW_VLEN) {
                 vacc = NW_VFMA(vacc, NW_VLOAD(row + j), NW_VLOAD(x.data + j));
             }
             acc = NW_VHADD(vacc);
 #ifdef NW_VLEN2
             {
                 nw_isa_v2 vacc2 = NW_VZERO2;
-                for (; j + NW_VLEN2 <= aop.cols; j += NW_VLEN2) {
+                for (; NW_ISA_TRIP(j, aop.cols, NW_VLEN2); j += NW_VLEN2) {
                     vacc2 = NW_VFMA2(vacc2, NW_VLOAD2(row + j), NW_VLOAD2(x.data + j));
                 }
                 acc = NW_ADD(acc, NW_VHADD2(vacc2));
@@ -384,14 +388,14 @@ NW_INLINE int NW_PASTE2(nw_gemv_try_isa_, NW_SFX)(nw_trans trans, NW_SCALAR alph
             const NW_SCALAR *col = aop.data + (size_t)k * (size_t)aop.cs;
             nw_isa_v va = NW_VDUP(ax);
             i = 0;
-            for (; i + NW_VLEN <= aop.rows; i += NW_VLEN) {
+            for (; NW_ISA_TRIP(i, aop.rows, NW_VLEN); i += NW_VLEN) {
                 nw_isa_v vy = NW_VLOAD(y.data + i);
                 NW_VSTORE(y.data + i, NW_VFMA(vy, va, NW_VLOAD(col + i)));
             }
 #ifdef NW_VLEN2
             {
                 nw_isa_v2 va2 = NW_VDUP2(ax);
-                for (; i + NW_VLEN2 <= aop.rows; i += NW_VLEN2) {
+                for (; NW_ISA_TRIP(i, aop.rows, NW_VLEN2); i += NW_VLEN2) {
                     nw_isa_v2 vy = NW_VLOAD2(y.data + i);
                     NW_VSTORE2(y.data + i, NW_VFMA2(vy, va2, NW_VLOAD2(col + i)));
                 }
@@ -457,13 +461,13 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
             for (i = 0; i < c.rows; ++i) {
                 NW_SCALAR *row = c.data + (size_t)i * (size_t)c.rs;
                 j = 0;
-                for (; j + NW_VLEN <= c.cols; j += NW_VLEN) {
+                for (; NW_ISA_TRIP(j, c.cols, NW_VLEN); j += NW_VLEN) {
                     NW_VSTORE(row + j, NW_VMUL(vb, NW_VLOAD(row + j)));
                 }
 #ifdef NW_VLEN2
                 {
                     nw_isa_v2 vb2 = NW_VDUP2(beta);
-                    for (; j + NW_VLEN2 <= c.cols; j += NW_VLEN2) {
+                    for (; NW_ISA_TRIP(j, c.cols, NW_VLEN2); j += NW_VLEN2) {
                         NW_VSTORE2(row + j, NW_VMUL2(vb2, NW_VLOAD2(row + j)));
                     }
                 }
@@ -477,13 +481,13 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
             for (j = 0; j < c.cols; ++j) {
                 NW_SCALAR *col = c.data + (size_t)j * (size_t)c.cs;
                 i = 0;
-                for (; i + NW_VLEN <= c.rows; i += NW_VLEN) {
+                for (; NW_ISA_TRIP(i, c.rows, NW_VLEN); i += NW_VLEN) {
                     NW_VSTORE(col + i, NW_VMUL(vb, NW_VLOAD(col + i)));
                 }
 #ifdef NW_VLEN2
                 {
                     nw_isa_v2 vb2 = NW_VDUP2(beta);
-                    for (; i + NW_VLEN2 <= c.rows; i += NW_VLEN2) {
+                    for (; NW_ISA_TRIP(i, c.rows, NW_VLEN2); i += NW_VLEN2) {
                         NW_VSTORE2(col + i, NW_VMUL2(vb2, NW_VLOAD2(col + i)));
                     }
                 }
@@ -502,14 +506,14 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
                 const NW_SCALAR *bk = bop.data + (size_t)k * (size_t)bop.rs;
                 nw_isa_v va = NW_VDUP(aik);
                 j = 0;
-                for (; j + NW_VLEN <= c.cols; j += NW_VLEN) {
+                for (; NW_ISA_TRIP(j, c.cols, NW_VLEN); j += NW_VLEN) {
                     nw_isa_v vc = NW_VLOAD(ci + j);
                     NW_VSTORE(ci + j, NW_VFMA(vc, va, NW_VLOAD(bk + j)));
                 }
 #ifdef NW_VLEN2
                 {
                     nw_isa_v2 va2 = NW_VDUP2(aik);
-                    for (; j + NW_VLEN2 <= c.cols; j += NW_VLEN2) {
+                    for (; NW_ISA_TRIP(j, c.cols, NW_VLEN2); j += NW_VLEN2) {
                         nw_isa_v2 vc = NW_VLOAD2(ci + j);
                         NW_VSTORE2(ci + j, NW_VFMA2(vc, va2, NW_VLOAD2(bk + j)));
                     }
@@ -529,14 +533,14 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
             const NW_SCALAR *ak = aop.data + (size_t)k * (size_t)aop.cs;
             nw_isa_v vb = NW_VDUP(bkj);
             i = 0;
-            for (; i + NW_VLEN <= c.rows; i += NW_VLEN) {
+            for (; NW_ISA_TRIP(i, c.rows, NW_VLEN); i += NW_VLEN) {
                 nw_isa_v vc = NW_VLOAD(cj + i);
                 NW_VSTORE(cj + i, NW_VFMA(vc, vb, NW_VLOAD(ak + i)));
             }
 #ifdef NW_VLEN2
             {
                 nw_isa_v2 vb2 = NW_VDUP2(bkj);
-                for (; i + NW_VLEN2 <= c.rows; i += NW_VLEN2) {
+                for (; NW_ISA_TRIP(i, c.rows, NW_VLEN2); i += NW_VLEN2) {
                     nw_isa_v2 vc = NW_VLOAD2(cj + i);
                     NW_VSTORE2(cj + i, NW_VFMA2(vc, vb2, NW_VLOAD2(ak + i)));
                 }
@@ -583,3 +587,4 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_isa_, NW_SFX)(nw_trans ta, nw_trans tb,
 #  undef NW_VMUL2
 #  undef NW_VHADD2
 #endif
+#undef NW_ISA_TRIP

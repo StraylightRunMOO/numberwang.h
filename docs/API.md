@@ -3,6 +3,8 @@
 The mathbits API document is historical. Numberwang has no compatibility shim.
 
 See [contracts.md](contracts.md) and the headers under `include/numberwang/`.
+Complex elementary functions live in `scalar.h` (`nw_c64_exp`, `nw_c32_sqrt`,
+`nw_c64_arg`, ...; D023).
 P2 BLAS lives in `include/numberwang/blas.h` (`nw_gemm_f32`, `nw_trsm_c64`, ...).
 P3 factorizations live in `include/numberwang/linalg.h` (`nw_chol_factor_f32`,
 `nw_lu_solve_c64`, `nw_qr_factor_f64`, `nw_lstsq_f32`, `nw_svd_c32`, ...).
@@ -29,3 +31,7 @@ P9G packing scratch lives in `blas.h` (`nw_pack_mat_f32`,
 `nw_gemm_packed_f64`, `nw_pack_vec_c32`, ...; D020).
 P9H AVX-512 BLAS lives in `detail/blas_isa_gen.h` (`__AVX512F__`,
 16-wide f32 / 8-wide f64, AVX2 remainder; D021).
+
+Installed CMake package: `find_package(numberwang)` loads
+`numberwang-config.cmake` and `numberwang::numberwang`. The catalog
+`numberwang_regressions` asserts R01–R14.

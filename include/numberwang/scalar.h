@@ -12,6 +12,15 @@
 #include "core.h"
 
 #ifdef __cplusplus
+#include <complex>
+#else
+#include <complex.h>
+#ifdef I
+#  undef I
+#endif
+#endif
+
+#ifdef __cplusplus
 extern "C" {
 #endif
 
@@ -135,6 +144,115 @@ NW_INLINE nw_c64 nw_c64_div(nw_c64 a, nw_c64 b) {
     }
     return z;
 }
+
+/*
+ * Elementary transcedentals: C11 libm / std::complex principal branch,
+ * including signed zero. Return by value (libm NaN/Inf). Distinct from
+ * D012 dual-number domain statuses. nw_c*_cin_/cout_ are internal.
+ */
+#ifndef __cplusplus
+NW_INLINE float _Complex nw_c32_cin_(nw_c32 z) {
+    float parts[2];
+    float _Complex w;
+    parts[0] = z.re;
+    parts[1] = z.im;
+    memcpy(&w, parts, sizeof(w));
+    return w;
+}
+
+NW_INLINE double _Complex nw_c64_cin_(nw_c64 z) {
+    double parts[2];
+    double _Complex w;
+    parts[0] = z.re;
+    parts[1] = z.im;
+    memcpy(&w, parts, sizeof(w));
+    return w;
+}
+
+NW_INLINE nw_c32 nw_c32_cout_(float _Complex z) {
+    return nw_c32_make(crealf(z), cimagf(z));
+}
+
+NW_INLINE nw_c64 nw_c64_cout_(double _Complex z) {
+    return nw_c64_make(creal(z), cimag(z));
+}
+
+NW_INLINE float nw_c32_arg(nw_c32 z) { return cargf(nw_c32_cin_(z)); }
+NW_INLINE double nw_c64_arg(nw_c64 z) { return carg(nw_c64_cin_(z)); }
+NW_INLINE nw_c32 nw_c32_sqrt(nw_c32 z) { return nw_c32_cout_(csqrtf(nw_c32_cin_(z))); }
+NW_INLINE nw_c64 nw_c64_sqrt(nw_c64 z) { return nw_c64_cout_(csqrt(nw_c64_cin_(z))); }
+NW_INLINE nw_c32 nw_c32_exp(nw_c32 z) { return nw_c32_cout_(cexpf(nw_c32_cin_(z))); }
+NW_INLINE nw_c64 nw_c64_exp(nw_c64 z) { return nw_c64_cout_(cexp(nw_c64_cin_(z))); }
+NW_INLINE nw_c32 nw_c32_log(nw_c32 z) { return nw_c32_cout_(clogf(nw_c32_cin_(z))); }
+NW_INLINE nw_c64 nw_c64_log(nw_c64 z) { return nw_c64_cout_(clog(nw_c64_cin_(z))); }
+NW_INLINE nw_c32 nw_c32_sin(nw_c32 z) { return nw_c32_cout_(csinf(nw_c32_cin_(z))); }
+NW_INLINE nw_c64 nw_c64_sin(nw_c64 z) { return nw_c64_cout_(csin(nw_c64_cin_(z))); }
+NW_INLINE nw_c32 nw_c32_cos(nw_c32 z) { return nw_c32_cout_(ccosf(nw_c32_cin_(z))); }
+NW_INLINE nw_c64 nw_c64_cos(nw_c64 z) { return nw_c64_cout_(ccos(nw_c64_cin_(z))); }
+NW_INLINE nw_c32 nw_c32_pow(nw_c32 a, nw_c32 b) {
+    return nw_c32_cout_(cpowf(nw_c32_cin_(a), nw_c32_cin_(b)));
+}
+NW_INLINE nw_c64 nw_c64_pow(nw_c64 a, nw_c64 b) {
+    return nw_c64_cout_(cpow(nw_c64_cin_(a), nw_c64_cin_(b)));
+}
+#else
+NW_INLINE float nw_c32_arg(nw_c32 z) {
+    return std::arg(std::complex<float>(z.re, z.im));
+}
+NW_INLINE double nw_c64_arg(nw_c64 z) {
+    return std::arg(std::complex<double>(z.re, z.im));
+}
+NW_INLINE nw_c32 nw_c32_sqrt(nw_c32 z) {
+    std::complex<float> w = std::sqrt(std::complex<float>(z.re, z.im));
+    return nw_c32_make(w.real(), w.imag());
+}
+NW_INLINE nw_c64 nw_c64_sqrt(nw_c64 z) {
+    std::complex<double> w = std::sqrt(std::complex<double>(z.re, z.im));
+    return nw_c64_make(w.real(), w.imag());
+}
+NW_INLINE nw_c32 nw_c32_exp(nw_c32 z) {
+    std::complex<float> w = std::exp(std::complex<float>(z.re, z.im));
+    return nw_c32_make(w.real(), w.imag());
+}
+NW_INLINE nw_c64 nw_c64_exp(nw_c64 z) {
+    std::complex<double> w = std::exp(std::complex<double>(z.re, z.im));
+    return nw_c64_make(w.real(), w.imag());
+}
+NW_INLINE nw_c32 nw_c32_log(nw_c32 z) {
+    std::complex<float> w = std::log(std::complex<float>(z.re, z.im));
+    return nw_c32_make(w.real(), w.imag());
+}
+NW_INLINE nw_c64 nw_c64_log(nw_c64 z) {
+    std::complex<double> w = std::log(std::complex<double>(z.re, z.im));
+    return nw_c64_make(w.real(), w.imag());
+}
+NW_INLINE nw_c32 nw_c32_sin(nw_c32 z) {
+    std::complex<float> w = std::sin(std::complex<float>(z.re, z.im));
+    return nw_c32_make(w.real(), w.imag());
+}
+NW_INLINE nw_c64 nw_c64_sin(nw_c64 z) {
+    std::complex<double> w = std::sin(std::complex<double>(z.re, z.im));
+    return nw_c64_make(w.real(), w.imag());
+}
+NW_INLINE nw_c32 nw_c32_cos(nw_c32 z) {
+    std::complex<float> w = std::cos(std::complex<float>(z.re, z.im));
+    return nw_c32_make(w.real(), w.imag());
+}
+NW_INLINE nw_c64 nw_c64_cos(nw_c64 z) {
+    std::complex<double> w = std::cos(std::complex<double>(z.re, z.im));
+    return nw_c64_make(w.real(), w.imag());
+}
+NW_INLINE nw_c32 nw_c32_pow(nw_c32 a, nw_c32 b) {
+    std::complex<float> w = std::pow(std::complex<float>(a.re, a.im),
+                                    std::complex<float>(b.re, b.im));
+    return nw_c32_make(w.real(), w.imag());
+}
+NW_INLINE nw_c64 nw_c64_pow(nw_c64 a, nw_c64 b) {
+    std::complex<double> w = std::pow(std::complex<double>(a.re, a.im),
+                                     std::complex<double>(b.re, b.im));
+    return nw_c64_make(w.real(), w.imag());
+}
+#endif
 
 #ifdef __cplusplus
 }

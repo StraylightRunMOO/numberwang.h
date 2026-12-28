@@ -24,6 +24,13 @@ binary64. Public ABI uses `nw_c32` / `nw_c64` (`mb_complex32` / `mb_complex64`).
 Do not assume C complex or `std::complex` layout. Binary32/binary64 properties
 are required only for features that need them (`number_abi.h` already checks).
 
+**Complex elementary functions.** `nw_c32_arg` / `nw_c64_arg`, `sqrt`, `exp`,
+`log`, `sin`, `cos`, `pow` follow the C library principal branch, including
+signed zero (D023). They return values; domain-invalid inputs produce libm
+NaN/Inf. Dual-number `sqrt`/`log` of a negative real remain `nw_status`
+failures (D012). Field add/sub/mul/div stay native `{re,im}` (unscaled
+Smith); they do not go through `_Complex`.
+
 ## Status
 
 `nw_status` in `status.h`. `NW_OK == 0`. `NW_THATS_NUMBERWANG` is `NW_OK`.

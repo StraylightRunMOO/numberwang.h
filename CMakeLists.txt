@@ -192,11 +192,17 @@ install(EXPORT numberwang-targets
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numberwang)
 
 include(CMakePackageConfigHelpers)
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/numberwang-config.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/numberwang-config.cmake"
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numberwang)
 write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/numberwang-config-version.cmake"
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/numberwang-config-version.cmake"
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/numberwang-config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/numberwang-config-version.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/numberwang)
 
 message(STATUS "")

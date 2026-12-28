@@ -321,3 +321,28 @@ already covers this. `NW_HAS_AVX512` is set in `config.h` from
 `__AVX512F__`. Geometry keeps the 128/256-bit x86 kernels (a single
 vec3 is 12 bytes). AVX-512 geometry / masked tails / AVX-512VL
 scatter stay later. Runtime tests require an AVX-512 host.
+
+Vector trip counts use `i < n && n - i >= vlen` rather than
+`i + vlen <= n`. The addition wraps in `size_t`, and GCC 15
+`-Werror=aggressive-loop-optimizations` rejects the inlined
+wangbench axpy (`n = 65536`) on x86_64 `-march=native`.
+
+## D022 — live regression catalog and installed package
+
+R01–R14 are asserted in `tests/test_regressions.c`. CTest no longer
+inverts a failing placeholder with `WILL_FAIL`.
+
+`find_package(numberwang)` loads `cmake/numberwang-config.cmake.in`.
+`numberwang_find_package` installs into a build-tree prefix and
+builds `tests/consumer` against `numberwang::numberwang`.
+
+## D023 — complex elementary functions
+
+`nw_c32_*` / `nw_c64_*` transcedentals (`arg`, `sqrt`, `exp`, `log`,
+`sin`, `cos`, `pow`) use the C library principal branch, including
+signed zero. C copies the `{re,im}` pair through `_Complex` with
+`memcpy` (C11 representation); C++ uses `std::complex`. Results are
+returned by value with libm NaN/Inf. Dual-number domain statuses
+(D012) do not apply. Field arithmetic stays in `scalar.h` and does
+not go through `_Complex`. Division is unscaled Smith; equal
+components near `DBL_MAX` overflow `den` (Inf/NaN).

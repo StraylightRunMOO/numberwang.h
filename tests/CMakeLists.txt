@@ -79,6 +79,13 @@ add_executable(numberwang_number_abi test_number_abi.c)
 target_link_libraries(numberwang_number_abi PRIVATE numberwang_internal)
 add_test(NAME numberwang_number_abi COMMAND numberwang_number_abi)
 
+add_executable(numberwang_complex test_complex.c)
+target_link_libraries(numberwang_complex PRIVATE numberwang_internal)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+    target_compile_options(numberwang_complex PRIVATE -ffp-contract=off)
+endif()
+add_test(NAME numberwang_complex COMMAND numberwang_complex)
+
 add_executable(numberwang_multi_tu test_multi_tu_a.c test_multi_tu_b.c)
 target_link_libraries(numberwang_multi_tu PRIVATE numberwang_internal)
 add_test(NAME numberwang_multi_tu COMMAND numberwang_multi_tu)
@@ -86,4 +93,23 @@ add_test(NAME numberwang_multi_tu COMMAND numberwang_multi_tu)
 add_executable(numberwang_regressions test_regressions.c)
 target_link_libraries(numberwang_regressions PRIVATE numberwang_internal)
 add_test(NAME numberwang_regressions COMMAND numberwang_regressions)
-set_tests_properties(numberwang_regressions PROPERTIES WILL_FAIL TRUE)
+
+if(NOT CMAKE_CROSSCOMPILING)
+    set(_nw_prefix "${CMAKE_BINARY_DIR}/consumer-prefix")
+    add_test(NAME numberwang_install
+        COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${_nw_prefix}")
+    add_test(NAME numberwang_find_package
+        COMMAND ${CMAKE_CTEST_COMMAND}
+            --build-and-test
+            "${CMAKE_SOURCE_DIR}/tests/consumer"
+            "${CMAKE_BINARY_DIR}/consumer-build"
+            --build-generator "${CMAKE_GENERATOR}"
+            --build-options
+                "-DCMAKE_PREFIX_PATH=${_nw_prefix}"
+                "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+                "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
+            --test-command use_nw)
+    set_tests_properties(numberwang_install PROPERTIES FIXTURES_SETUP nw_install)
+    set_tests_properties(numberwang_find_package PROPERTIES
+        FIXTURES_REQUIRED nw_install)
+endif()

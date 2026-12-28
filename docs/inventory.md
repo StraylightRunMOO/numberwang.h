@@ -76,13 +76,17 @@ P2 rewrite in `blas.h`: `nw_copy_*`, `nw_fill_*`, `nw_scal_*`, `nw_axpy_*`,
 `nw_pack_vec_*`/`nw_pack_vec_work_*`, `nw_unpack_vec_*`,
 `nw_gemm_pack_work_*`, `nw_gemm_packed_work_*`, `nw_gemm_packed_*`.
 P9H AVX-512 (D021) in `detail/blas_isa_gen.h` when `__AVX512F__`.
-Fixed-size vec2/3/4 kernels remain later.
+Fixed-size vec2/3/4 kernels remain later. Catalog R01–R14 is
+`tests/test_regressions.c` (D022). Installed CMake package is
+`find_package(numberwang)`.
 
 ## Complex arithmetic — rewrite (P2 scalars)
 
-`mb_c32_*` / `mb_c64_*` in `complex_ops.h`: field arithmetic is `nw_c32_*` /
-`nw_c64_*` in `scalar.h`. BLAS uses those helpers. Packed complex kernels from
-the old header stay out of the umbrella.
+`mb_c32_*` / `mb_c64_*` in `complex_ops.h`: field arithmetic and
+elementary transcedentals are `nw_c32_*` / `nw_c64_*` in `scalar.h`
+(`arg`, `sqrt`, `exp`, `log`, `sin`, `cos`, `pow`; D023). BLAS uses
+the field helpers. Packed complex kernels from the old header stay
+out of the umbrella.
 
 ## Factorizations — rewrite (P3)
 
