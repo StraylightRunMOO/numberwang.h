@@ -3,7 +3,8 @@
  * Versioned backend capability contract. Scalar reference BLAS (P2),
  * dense factorizations (P3), geometry (P4), differentiation (P5),
  * ODE integration (P6), matrix functions / Krylov (P7), and
- * optimization (P8). P9 adds ISA and optional CBLAS capability bits.
+ * optimization (P8). P9 adds ISA, optional CBLAS, and optional CUDA
+ * capability bits. CUDA is not AUTO BLAS dispatch.
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT
@@ -53,7 +54,8 @@ enum {
     NW_CAP_KRYLOV = 1u << 12,
     NW_CAP_OPTIM = 1u << 13,
     NW_CAP_ISA = 1u << 14,
-    NW_CAP_CBLAS = 1u << 15
+    NW_CAP_CBLAS = 1u << 15,
+    NW_CAP_CUDA = 1u << 16
 };
 
 typedef struct {

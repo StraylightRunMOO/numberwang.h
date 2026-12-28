@@ -19,6 +19,7 @@ set(NUMBERWANG_SANITIZE "off" CACHE STRING
 set(NUMBERWANG_MEMENTO_SOURCE "" CACHE PATH
     "Optional local memento tree for a future adapter. Empty = disabled.")
 option(NUMBERWANG_CBLAS "Link system CBLAS via official cblas.h (R09)" OFF)
+option(NUMBERWANG_CUDA "Build compiled CUDA adapter (cuBLAS / cuSOLVER)" OFF)
 
 add_library(numberwang INTERFACE)
 add_library(numberwang::numberwang ALIAS numberwang)
@@ -74,6 +75,33 @@ if(NUMBERWANG_CBLAS)
     target_compile_definitions(numberwang INTERFACE NW_HAVE_CBLAS=1)
 endif()
 
+# Optional compiled CUDA adapter. Not on the public INTERFACE. Not AUTO BLAS.
+if(NUMBERWANG_CUDA)
+    if(CMAKE_VERSION VERSION_LESS "3.18")
+        message(FATAL_ERROR "NUMBERWANG_CUDA requires CMake 3.18 or newer")
+    endif()
+    if(NOT CMAKE_CUDA_ARCHITECTURES)
+        set(CMAKE_CUDA_ARCHITECTURES native CACHE STRING "CUDA SM list")
+    endif()
+    enable_language(CUDA)
+    find_package(CUDAToolkit REQUIRED COMPONENTS cudart cublas cusolver)
+    add_library(numberwang_cuda src/cuda/nw_cuda.cu)
+    add_library(numberwang::cuda ALIAS numberwang_cuda)
+    target_link_libraries(numberwang_cuda
+        PUBLIC numberwang CUDA::cudart CUDA::cublas CUDA::cusolver)
+    target_compile_definitions(numberwang_cuda PUBLIC NW_HAVE_CUDA=1)
+    target_compile_features(numberwang_cuda PUBLIC c_std_11)
+    set_target_properties(numberwang_cuda PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CUDA_SEPARABLE_COMPILATION OFF
+        CUDA_ARCHITECTURES "${CMAKE_CUDA_ARCHITECTURES}")
+    if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+        target_compile_options(numberwang_cuda PRIVATE
+            --expt-relaxed-constexpr
+            -Xcompiler=-fPIC)
+    endif()
+endif()
+
 # Internal flags — tests/examples/benches only. Never on the public target.
 add_library(numberwang_internal INTERFACE)
 target_link_libraries(numberwang_internal INTERFACE numberwang)
@@ -121,6 +149,9 @@ install(DIRECTORY include/numberwang DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES include/mathbits/mathbits.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mathbits)
 install(TARGETS numberwang EXPORT numberwang-targets)
+if(NUMBERWANG_CUDA)
+    install(TARGETS numberwang_cuda EXPORT numberwang-targets)
+endif()
 install(EXPORT numberwang-targets
     FILE numberwang-targets.cmake
     NAMESPACE numberwang::
@@ -142,5 +173,9 @@ message(STATUS "  examples:    ${NUMBERWANG_BUILD_EXAMPLES}")
 message(STATUS "  native:      ${NUMBERWANG_ENABLE_NATIVE}")
 message(STATUS "  sanitizer:   ${NUMBERWANG_SANITIZE}")
 message(STATUS "  cblas:       ${NUMBERWANG_CBLAS}")
+message(STATUS "  cuda:        ${NUMBERWANG_CUDA}")
+if(NUMBERWANG_CUDA)
+    message(STATUS "  cuda arch:   ${CMAKE_CUDA_ARCHITECTURES}")
+endif()
 message(STATUS "  processor:   ${CMAKE_SYSTEM_PROCESSOR}")
 message(STATUS "")

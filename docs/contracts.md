@@ -69,7 +69,8 @@ allocator. Alignment is a power of two.
 and names the preferred kind (D016). Strict CBLAS (`NW_BLAS_BACKEND=
 NW_BLAS_CBLAS`) returns `NW_UNSUPPORTED` when a view is not
 BLAS-representable. AUTO falls back to ISA then scalar. No silent
-fallback off a requested CBLAS backend. CUDA stays later.
+fallback off a requested CBLAS backend. CUDA is an explicit compiled
+adapter (D017), not AUTO dispatch; query `nw_cuda_backend_info`.
 
 ## Thread safety
 
@@ -79,8 +80,9 @@ Immutable data may be shared.
 
 ## Header-only model
 
-`#define NW_IMPLEMENTATION` in exactly one TU. P0/P2 has no out-of-line symbols.
-Later large kernels may move to a compiled TU.
+`#define NW_IMPLEMENTATION` in exactly one TU. P0–P9A–C has no out-of-line
+symbols. P9D CUDA is an optional compiled TU (`src/cuda/nw_cuda.cu`)
+behind `NUMBERWANG_CUDA`; `cuda.h` is not in the umbrella.
 
 ## BLAS (P2)
 
@@ -114,6 +116,23 @@ write `0`.
 `beta==0` does not read the output. `alpha==0` does not read `A`/`x`/`B` for
 the product term. Scalar and ISA kernels do not allocate. Optional CBLAS
 may allocate inside the provider.
+
+## CUDA (P9D)
+
+`include/numberwang/cuda.h` is opt-in and not in the umbrella. Link
+`numberwang::cuda` (`NUMBERWANG_CUDA`, CMake 3.18+). Without that
+link, the header stubs return `NW_UNSUPPORTED`. CUDA is never AUTO
+BLAS dispatch (D017).
+
+Context owns a stream, cuBLAS, and cuSOLVER. `CUBLAS_PEDANTIC_MATH`
+is set at init. Memory, copies, and sync are explicit. Launch success
+is not kernel success: cuSOLVER `info` stays on device until the
+caller copies it. Inputs, outputs, and workspace remain live until
+`nw_cuda_stream_sync` or an event that reports done. First slice is
+real f32/f64 axpy/scal/gemv/gemm on BLAS-contiguous layouts and
+col-major Cholesky. Mixed layouts and row-major Cholesky are
+`NW_UNSUPPORTED`. `NW_CAP_CUDA` is reported by `nw_cuda_backend_info`,
+not `nw_backend_active_info`.
 
 ## Dense factorizations (P3)
 

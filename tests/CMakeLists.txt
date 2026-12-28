@@ -14,6 +14,7 @@ add_executable(numberwang_test
     test_krylov.c
     test_optim.c
     test_isa.c
+    test_cuda.c
 )
 target_link_libraries(numberwang_test PRIVATE numberwang_internal)
 add_test(NAME numberwang_unit COMMAND numberwang_test)
@@ -58,6 +59,12 @@ if(NUMBERWANG_CBLAS)
     add_executable(numberwang_cblas_only test_cblas_only.c)
     target_link_libraries(numberwang_cblas_only PRIVATE numberwang_internal)
     add_test(NAME numberwang_cblas_only COMMAND numberwang_cblas_only)
+endif()
+
+if(NUMBERWANG_CUDA)
+    add_executable(numberwang_cuda_only test_cuda_only.c)
+    target_link_libraries(numberwang_cuda_only PRIVATE numberwang_internal numberwang_cuda)
+    add_test(NAME numberwang_cuda_only COMMAND numberwang_cuda_only)
 endif()
 
 add_executable(numberwang_number_abi test_number_abi.c)

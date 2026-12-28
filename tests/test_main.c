@@ -18,6 +18,7 @@ int main(void) {
     rc |= test_krylov();
     rc |= test_optim();
     rc |= test_isa();
+    rc |= test_cuda();
     if (rc == 0) {
         printf("all tests passed\n");
     }

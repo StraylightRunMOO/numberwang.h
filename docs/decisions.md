@@ -180,5 +180,49 @@ ISA (`__ARM_NEON` / `__AVX2__`). Unaligned loads. No overreads.
 FMA is used when `__FMA__` or `__ARM_FEATURE_FMA` is set; results
 match the scalar contract within the documented BLAS tolerances.
 
-CUDA / cuBLAS, LAPACK, AVX-512, SIMD geometry, and packing scratch
-stay later P9 slices. The default build stays offline.
+LAPACK, AVX-512, SIMD geometry, and packing scratch stay later P9
+slices. CUDA is P9D (D017). The default build stays offline.
+
+## D017 — CUDA adapter (P9D)
+
+CUDA is an optional compiled C-callable adapter (`numberwang::cuda`,
+`include/numberwang/cuda.h`). It is not AUTO BLAS dispatch. The
+header-only default compiles without CUDA headers; stubs return
+`NW_UNSUPPORTED` unless `NW_HAVE_CUDA` is set by linking
+`numberwang::cuda`.
+
+Context owns a stream, a cuBLAS handle, and a cuSOLVER handle.
+`cublasSetMathMode(CUBLAS_PEDANTIC_MATH)` is set at init so TF32 is
+never silent. Caller-selected stream: `nw_cuda_ctx_init(out, stream)`
+borrows a non-NULL `cudaStream_t` passed as `void *`, or creates an
+owned stream when `stream == NULL`.
+
+Memory domains are explicit: `nw_cuda_malloc` (device),
+`nw_cuda_malloc_managed`, `nw_cuda_malloc_host` (pinned), matching
+frees. `malloc` / `free` may synchronize. Kernels and
+`nw_cuda_memcpy_async` do not. There is no silent host/device copy
+and no silent `cudaDeviceSynchronize`.
+
+Submission success is not execution success. cuSOLVER `potrf` writes
+a device `info` integer; the caller copies it after `stream_sync` (or
+an event that reports done) and maps it with `nw_cuda_potrf_status`.
+Inputs, outputs, and workspace stay live until that completion.
+
+First slice: real f32/f64 `axpy`, `scal`, `gemv`, `gemm` on
+BLAS-contiguous layouts (col-major `rs==1` or row-major `cs==1`).
+Row-major gemm uses the A/B swap. Mixed layouts are
+`NW_UNSUPPORTED`. cuSOLVER Cholesky is col-major only; row-major
+Cholesky is `NW_UNSUPPORTED` with no silent pack. Complex, batched
+factorizations, and packing scratch stay later.
+
+Dimensions must fit in `int`. `n==0` is a no-op. Workspace for
+`potrf` is caller-owned device memory queried by
+`nw_cuda_chol_work_*`. Too small is `NW_INSUFFICIENT_WORKSPACE`.
+Provider init allocations (`cublasCreate`, `cusolverDnCreate`,
+stream) happen in `ctx_init`. Jetson shared physical memory does not
+remove access, coherence, or scheduling costs. FP64 is
+hardware-dependent.
+
+`NW_CAP_CUDA` is `1u<<16`. It is not OR-ed into
+`nw_backend_active_caps`; query `nw_cuda_backend_info`. Offline
+default is `NUMBERWANG_CUDA=OFF`. CMake 3.18+ when enabled.

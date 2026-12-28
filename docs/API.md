@@ -19,3 +19,5 @@ P8 optimization lives in `include/numberwang/optim.h` (`nw_optim_gd_f32`,
 `nw_optim_lbfgs_f64`, `nw_optim_lm_f32`, ...).
 P9 dispatch lives in `backend.h` / `blas.h` (`nw_backend_active_info`,
 `NW_CAP_ISA`, `NW_CAP_CBLAS`, `NUMBERWANG_CBLAS`).
+P9D CUDA lives in `include/numberwang/cuda.h` (`nw_cuda_gemm_f32`,
+`nw_cuda_chol_factor_f64`, ...), linked as `numberwang::cuda`.
