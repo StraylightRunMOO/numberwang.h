@@ -25,6 +25,8 @@ typedef sl_f32 nw_f32;
 typedef sl_f64 nw_f64;
 typedef sl_f16_bits nw_f16;
 typedef sl_bf16_bits nw_bf16;
+typedef sl_i8 nw_i8;
+typedef sl_u8 nw_u8;
 
 NW_INLINE nw_status nw_mul_size(size_t a, size_t b, size_t *out) {
     if (!out) {

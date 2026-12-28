@@ -6,6 +6,7 @@
  * optimization (P8). P9 adds ISA, optional CBLAS, optional CUDA, and
  * optional LAPACK capability bits. CUDA is not AUTO BLAS dispatch.
  * D029 adds F16/BF16 storage-conversion caps (not BLAS precisions).
+ * D030 adds I8/I4 quantized-dot caps (not fused GEMM).
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT
@@ -67,7 +68,9 @@ enum {
     NW_CAP_CUDA = 1u << 16,
     NW_CAP_LAPACK = 1u << 17,
     NW_CAP_F16 = 1u << 18,
-    NW_CAP_BF16 = 1u << 19
+    NW_CAP_BF16 = 1u << 19,
+    NW_CAP_I8 = 1u << 20,
+    NW_CAP_I4 = 1u << 21
 };
 
 typedef struct {
@@ -82,7 +85,7 @@ NW_INLINE uint32_t nw_backend_scalar_caps(void) {
            NW_CAP_BLAS1 | NW_CAP_BLAS2 | NW_CAP_BLAS3 | NW_CAP_FACTOR |
            NW_CAP_GEOM | NW_CAP_AD | NW_CAP_ODE |
            NW_CAP_FUNM | NW_CAP_KRYLOV | NW_CAP_OPTIM |
-           NW_CAP_F16 | NW_CAP_BF16;
+           NW_CAP_F16 | NW_CAP_BF16 | NW_CAP_I8 | NW_CAP_I4;
 }
 
 NW_INLINE nw_backend_info nw_backend_scalar_info(void) {

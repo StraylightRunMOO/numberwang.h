@@ -10,6 +10,8 @@ int test_backend(void) {
     ASSERT((info.caps & NW_CAP_F64) != 0);
     ASSERT((info.caps & NW_CAP_F16) != 0);
     ASSERT((info.caps & NW_CAP_BF16) != 0);
+    ASSERT((info.caps & NW_CAP_I8) != 0);
+    ASSERT((info.caps & NW_CAP_I4) != 0);
     ASSERT((info.caps & NW_CAP_BLAS1) != 0);
     ASSERT((info.caps & NW_CAP_BLAS2) != 0);
     ASSERT((info.caps & NW_CAP_BLAS3) != 0);

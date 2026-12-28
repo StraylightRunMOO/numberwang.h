@@ -488,3 +488,18 @@ dtype IDs in `number_abi.h` are unchanged. There is no f16 GEMM/GEMV, no
 CUDA half, no INT8/INT4, and no fused dequant (those stay P2–P5).
 Weights stay f16/bf16 in Ballast pages; Numberwang converts into caller
 f32 views for existing GEMV/GEMM.
+
+## D030 — INT8 and block INT4 dot products
+
+Quantized inference primitive on frozen ABI integer storage (`sl_i8` /
+`sl_u8`). `nw_i8` / `nw_u8` views are ordinary `view_gen` types. Packed
+INT4 is a Numberwang layout, not a new `sl_dtype` and not GGML Q4_0:
+two's-complement nibbles, low nibble first, `NW_I4_BLOCK` (32) elements
+per f32 scale.
+
+Codecs `nw_i8_from_f32` / `nw_f32_from_i8` (symmetric, clamp ±127, RNE),
+`nw_u8_from_f32` (scale + zero-point), and `nw_i4_from_f32` (clamp
+[-8, 7]) live in `quant.h`. Convert writes caller views. Dot products
+`nw_dot_i8_f32`, `nw_dot_u8_f32`, `nw_dot_i4_f32` accumulate in f32 and
+skip the quantized operand when the scale is 0. Unit-stride i8/u8 dots
+may use NEON. No fused GEMV/GEMM (P3), no GGML (D006), no new ABI IDs.

@@ -131,6 +131,12 @@ int test_view(void) {
         bbuf[3] = nw_bf16_from_f32(4.0f);
         ASSERT_EQ_STATUS(nw_vec_bf16_from_span(&bv, bbuf, 4), NW_OK);
         ASSERT_NEAR(nw_f32_from_bf16(nw_vec_bf16_get(&bv, 3)), 4.0f, 0);
+        {
+            nw_i8 ibuf[4] = {1, -2, 3, -4};
+            nw_vec_i8 iv;
+            ASSERT_EQ_STATUS(nw_vec_i8_from_span(&iv, ibuf, 4), NW_OK);
+            ASSERT(nw_vec_i8_get(&iv, 1) == (nw_i8)-2);
+        }
     }
 
     (void)ca;

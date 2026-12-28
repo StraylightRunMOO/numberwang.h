@@ -9,6 +9,8 @@ Complex elementary functions live in `scalar.h` (`nw_c64_exp`, `nw_c32_sqrt`,
 `nw_f32_from_bf16`; D029). Strided convert lives in `convert.h`
 (`nw_convert_f16_to_f32`, `nw_convert_mat_bf16_to_f32`, ...).
 `nw_f16` / `nw_bf16` are `uint16_t` encodings with views in `view.h`.
+INT8 / block INT4 live in `quant.h` (`nw_dot_i8_f32`, `nw_dot_i4_f32`,
+`nw_convert_i8_to_f32`, `nw_cvec_i4`; D030).
 P2 BLAS lives in `include/numberwang/blas.h` (`nw_gemm_f32`, `nw_trsm_c64`, ...).
 P3 factorizations live in `include/numberwang/linalg.h` (`nw_chol_factor_f32`,
 `nw_lu_solve_c64`, `nw_qr_factor_f64`, `nw_lstsq_f32`, `nw_svd_c32`, ...).

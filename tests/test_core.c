@@ -67,6 +67,8 @@ int test_core(void) {
     ASSERT(sizeof(nw_c64) == 16);
     ASSERT(sizeof(nw_f16) == 2);
     ASSERT(sizeof(nw_bf16) == 2);
+    ASSERT(sizeof(nw_i8) == 1);
+    ASSERT(sizeof(nw_u8) == 1);
 
     {
         float buf[16];

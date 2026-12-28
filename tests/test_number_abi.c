@@ -36,6 +36,8 @@ int main(void) {
     CHECK(sizeof(nw_c64)==sizeof(sl_complex64));
     CHECK(sizeof(nw_f16)==sizeof(sl_f16_bits) && sizeof(nw_f16)==2);
     CHECK(sizeof(nw_bf16)==sizeof(sl_bf16_bits) && sizeof(nw_bf16)==2);
+    CHECK(sizeof(nw_i8)==sizeof(sl_i8) && sizeof(nw_i8)==1);
+    CHECK(sizeof(nw_u8)==sizeof(sl_u8) && sizeof(nw_u8)==1);
     puts("numberwang ABI v1: layout and stable dtype IDs passed");
     return 0;
 }

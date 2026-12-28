@@ -22,6 +22,7 @@
 #include "scalar.h"
 #include "view.h"
 #include "convert.h"
+#include "quant.h"
 #include "workspace.h"
 #include "backend.h"
 #include "op.h"
