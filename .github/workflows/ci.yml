@@ -35,3 +35,14 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1
+
+  ggml-header:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/ggml
+          ref: 1b7fc2e968acd728a254926a97e673ce375e0942
+          path: deps/ggml
+      - run: printf '#include "mathbits/storage_ggml.h"\n' | cc -x c -fsyntax-only -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude -Ideps/ggml/include -

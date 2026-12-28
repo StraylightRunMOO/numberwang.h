@@ -24,3 +24,7 @@ add_test(NAME mathbits_number_abi COMMAND mathbits_number_abi)
 add_executable(mathbits_complex test_complex.c)
 target_link_libraries(mathbits_complex PRIVATE mathbits_internal)
 add_test(NAME mathbits_complex COMMAND mathbits_complex)
+
+add_executable(mathbits_storage test_storage.c)
+target_link_libraries(mathbits_storage PRIVATE mathbits_internal)
+add_test(NAME mathbits_storage COMMAND mathbits_storage)
