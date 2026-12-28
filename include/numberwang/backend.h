@@ -6,7 +6,8 @@
  * optimization (P8). P9 adds ISA, optional CBLAS, optional CUDA, and
  * optional LAPACK capability bits. CUDA is not AUTO BLAS dispatch.
  * D029 adds F16/BF16 storage-conversion caps (not BLAS precisions).
- * D030 adds I8/I4 quantized-dot caps (not fused GEMM).
+ * D030 adds I8/I4 quantized-dot caps. D031 fused dequant GEMV/GEMM
+ * uses those storage caps (not a new bit, not CUDA half).
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT

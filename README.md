@@ -37,7 +37,7 @@ include/numberwang/
   core.h         checked size arithmetic, nw_c32/c64, nw_f16/bf16 aliases
   view.h         const/mutable vec/mat views (f32/f64/c32/c64/f16/bf16/i8/u8)
   convert.h      strided f16/bf16 <-> f32 conversion
-  quant.h        INT8 / block INT4 convert and mixed f32 dots
+  quant.h        INT8 / block INT4 convert, mixed f32 dots, fused dequant GEMV/GEMM
   workspace.h    caller-owned bump arena
   backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS, CUDA, LAPACK)
   op.h           trans / uplo / diag / side

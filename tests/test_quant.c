@@ -1,5 +1,17 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "numberwang/numberwang.h"
 #include "test_common.h"
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/mman.h>
+#include <unistd.h>
+#ifndef MAP_ANONYMOUS
+#ifdef MAP_ANON
+#define MAP_ANONYMOUS MAP_ANON
+#endif
+#endif
+#endif
 
 static int close_f32(float got, double ref, size_t n) {
     double tol = 64.0 * (double)FLT_EPSILON * (1.0 + fabs(ref) + (double)n);
@@ -192,6 +204,299 @@ int test_quant(void) {
         ASSERT_EQ_STATUS(nw_dot_i8_f32(cq, cx, 1.0f, &out), NW_OK);
         ASSERT(out == 0.0f);
     }
+
+    /* D031 fused dequant GEMV/GEMM */
+    {
+        nw_f16 abuf[6];
+        float xbuf[3] = {1.0f, -2.0f, 0.5f};
+        float ybuf[2];
+        float y0[2] = {10.0f, 20.0f};
+        nw_cmat_f16 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        double ref0 = 0.0;
+        double ref1 = 0.0;
+        abuf[0] = nw_f16_from_f32(1.0f);
+        abuf[1] = nw_f16_from_f32(2.0f);
+        abuf[2] = nw_f16_from_f32(3.0f);
+        abuf[3] = nw_f16_from_f32(-1.0f);
+        abuf[4] = nw_f16_from_f32(0.5f);
+        abuf[5] = nw_f16_from_f32(4.0f);
+        ASSERT_EQ_STATUS(nw_cmat_f16_from_rowmajor(&a, abuf, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 3), NW_OK);
+        ybuf[0] = y0[0];
+        ybuf[1] = y0[1];
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        for (i = 0; i < 3; ++i) {
+            ref0 += (double)nw_f32_from_f16(abuf[i]) * (double)xbuf[i];
+            ref1 += (double)nw_f32_from_f16(abuf[3 + i]) * (double)xbuf[i];
+        }
+        ASSERT_EQ_STATUS(nw_gemv_f16_f32(NW_NO_TRANS, 2.0f, a, x, 0.5f, y), NW_OK);
+        ASSERT(close_f32(ybuf[0], 2.0 * ref0 + 0.5 * (double)y0[0], 3));
+        ASSERT(close_f32(ybuf[1], 2.0 * ref1 + 0.5 * (double)y0[1], 3));
+        ybuf[0] = NAN;
+        ybuf[1] = NAN;
+        ASSERT_EQ_STATUS(nw_gemv_f16_f32(NW_NO_TRANS, 1.0f, a, x, 0.0f, y), NW_OK);
+        ASSERT(close_f32(ybuf[0], ref0, 3));
+        ASSERT(close_f32(ybuf[1], ref1, 3));
+        {
+            float yt[3] = {0.0f, 0.0f, 0.0f};
+            float xt[2] = {1.0f, -2.0f};
+            nw_cmat_f16 at;
+            ASSERT_EQ_STATUS(nw_cmat_f16_from_rowmajor(&at, abuf, 2, 3), NW_OK);
+            ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, yt, 3), NW_OK);
+            ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xt, 2), NW_OK);
+            ASSERT_EQ_STATUS(nw_gemv_f16_f32(NW_TRANS, 1.0f, at, x, 0.0f, y), NW_OK);
+            ASSERT(close_f32(yt[0],
+                             (double)nw_f32_from_f16(abuf[0]) * 1.0 +
+                                 (double)nw_f32_from_f16(abuf[3]) * -2.0,
+                             2));
+            ASSERT(close_f32(yt[1],
+                             (double)nw_f32_from_f16(abuf[1]) * 1.0 +
+                                 (double)nw_f32_from_f16(abuf[4]) * -2.0,
+                             2));
+            ASSERT(close_f32(yt[2],
+                             (double)nw_f32_from_f16(abuf[2]) * 1.0 +
+                                 (double)nw_f32_from_f16(abuf[5]) * -2.0,
+                             2));
+        }
+    }
+
+    {
+        nw_bf16 abuf[4];
+        float xbuf[2] = {3.0f, -1.0f};
+        float ybuf[2] = {1.0f, 1.0f};
+        nw_cmat_bf16 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        abuf[0] = nw_bf16_from_f32(1.0f);
+        abuf[1] = nw_bf16_from_f32(0.0f);
+        abuf[2] = nw_bf16_from_f32(-2.0f);
+        abuf[3] = nw_bf16_from_f32(4.0f);
+        ASSERT_EQ_STATUS(nw_cmat_bf16_from_rowmajor(&a, abuf, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_bf16_f32(NW_NO_TRANS, 1.0f, a, x, 0.0f, y), NW_OK);
+        ASSERT(close_f32(ybuf[0], 3.0, 2));
+        ASSERT(close_f32(ybuf[1], -10.0, 2));
+    }
+
+    {
+        nw_i8 abuf[6] = {1, -2, 3, 4, 0, -1};
+        float xbuf[3] = {0.5f, 1.0f, -1.0f};
+        float ybuf[2] = {7.0f, 8.0f};
+        nw_cmat_i8 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        double r0 = (1.0 * 0.5 + -2.0 * 1.0 + 3.0 * -1.0) * 0.25;
+        double r1 = (4.0 * 0.5 + 0.0 * 1.0 + -1.0 * -1.0) * 0.25;
+        ASSERT_EQ_STATUS(nw_cmat_i8_from_rowmajor(&a, abuf, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_i8_f32(NW_NO_TRANS, 1.0f, a, 0.25f, x, 0.0f, y), NW_OK);
+        ASSERT(close_f32(ybuf[0], r0, 3));
+        ASSERT(close_f32(ybuf[1], r1, 3));
+        ybuf[0] = 5.0f;
+        ybuf[1] = 6.0f;
+        ASSERT_EQ_STATUS(nw_gemv_i8_f32(NW_NO_TRANS, 1.0f, a, 0.0f, x, 2.0f, y), NW_OK);
+        ASSERT(ybuf[0] == 10.0f);
+        ASSERT(ybuf[1] == 12.0f);
+    }
+
+    {
+        nw_u8 abuf[4] = {128, 255, 0, 128};
+        float xbuf[2] = {1.0f, 1.0f};
+        float ybuf[2];
+        nw_cmat_u8 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        double r0 = ((128.0 - 128.0) + (255.0 - 128.0)) * 0.5;
+        double r1 = ((0.0 - 128.0) + (128.0 - 128.0)) * 0.5;
+        ASSERT_EQ_STATUS(nw_cmat_u8_from_rowmajor(&a, abuf, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_u8_f32(NW_NO_TRANS, 1.0f, a, 0.5f, 128.0f, x, 0.0f, y),
+                         NW_OK);
+        ASSERT(close_f32(ybuf[0], r0, 2));
+        ASSERT(close_f32(ybuf[1], r1, 2));
+    }
+
+    {
+        uint8_t packed[4];
+        float scales[2] = {0.5f, 0.25f};
+        float xbuf[4] = {1.0f, -1.0f, 2.0f, 0.5f};
+        float ybuf[2];
+        nw_cmat_i4 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        double r0;
+        double r1;
+        memset(packed, 0, sizeof(packed));
+        nw_i4_set(packed, 0, 1);
+        nw_i4_set(packed, 1, -2);
+        nw_i4_set(packed, 2, 3);
+        nw_i4_set(packed, 3, 0);
+        nw_i4_set(packed + 2, 0, -1);
+        nw_i4_set(packed + 2, 1, 2);
+        nw_i4_set(packed + 2, 2, -3);
+        nw_i4_set(packed + 2, 3, 4);
+        ASSERT_EQ_STATUS(nw_cmat_i4_make(&a, packed, 4, scales, 2, 2, 4, 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 4), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        r0 = 0.5 * (1.0 * 1.0 + -2.0 * -1.0 + 3.0 * 2.0 + 0.0 * 0.5);
+        r1 = 0.25 * (-1.0 * 1.0 + 2.0 * -1.0 + -3.0 * 2.0 + 4.0 * 0.5);
+        ASSERT_EQ_STATUS(nw_gemv_i4_f32(NW_NO_TRANS, 1.0f, a, x, 0.0f, y), NW_OK);
+        ASSERT(close_f32(ybuf[0], r0, 4));
+        ASSERT(close_f32(ybuf[1], r1, 4));
+        scales[0] = 0.0f;
+        scales[1] = 0.0f;
+        packed[0] = 0xff;
+        packed[1] = 0xff;
+        packed[2] = 0xff;
+        packed[3] = 0xff;
+        ASSERT_EQ_STATUS(nw_gemv_i4_f32(NW_NO_TRANS, 1.0f, a, x, 0.0f, y), NW_OK);
+        ASSERT(ybuf[0] == 0.0f);
+        ASSERT(ybuf[1] == 0.0f);
+        {
+            uint8_t p2[2];
+            float sc2[2] = {1.0f, 1.0f};
+            float xt[2] = {1.0f, -1.0f};
+            float yt[2];
+            nw_cmat_i4 at;
+            memset(p2, 0, sizeof(p2));
+            nw_i4_set(p2, 0, 1);
+            nw_i4_set(p2, 1, 2);
+            nw_i4_set(p2 + 1, 0, 3);
+            nw_i4_set(p2 + 1, 1, 4);
+            ASSERT_EQ_STATUS(nw_cmat_i4_make(&at, p2, 2, sc2, 2, 2, 2, 32), NW_OK);
+            ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xt, 2), NW_OK);
+            ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, yt, 2), NW_OK);
+            ASSERT_EQ_STATUS(nw_gemv_i4_f32(NW_TRANS, 1.0f, at, x, 0.0f, y), NW_OK);
+            ASSERT(close_f32(yt[0], 1.0 * 1.0 + 3.0 * -1.0, 2));
+            ASSERT(close_f32(yt[1], 2.0 * 1.0 + 4.0 * -1.0, 2));
+        }
+    }
+
+    {
+        nw_f16 abuf[6];
+        float bbuf[6] = {1.0f, 0.0f, -1.0f, 2.0f, 0.5f, 3.0f};
+        float cbuf[4];
+        nw_cmat_f16 a;
+        nw_cmat_f32 b;
+        nw_mat_f32 c;
+        size_t ii;
+        size_t jj;
+        size_t kk;
+        abuf[0] = nw_f16_from_f32(1.0f);
+        abuf[1] = nw_f16_from_f32(2.0f);
+        abuf[2] = nw_f16_from_f32(3.0f);
+        abuf[3] = nw_f16_from_f32(-1.0f);
+        abuf[4] = nw_f16_from_f32(0.0f);
+        abuf[5] = nw_f16_from_f32(4.0f);
+        ASSERT_EQ_STATUS(nw_cmat_f16_from_rowmajor(&a, abuf, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_cmat_f32_from_rowmajor(&b, bbuf, 3, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, cbuf, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_f16_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f, a, b, 0.0f, c),
+                         NW_OK);
+        for (ii = 0; ii < 2; ++ii) {
+            for (jj = 0; jj < 2; ++jj) {
+                double ref = 0.0;
+                for (kk = 0; kk < 3; ++kk) {
+                    ref += (double)nw_f32_from_f16(abuf[ii * 3 + kk]) *
+                           (double)bbuf[kk * 2 + jj];
+                }
+                ASSERT(close_f32(cbuf[ii * 2 + jj], ref, 3));
+            }
+        }
+        ASSERT_EQ_STATUS(nw_gemm_f16_f32(NW_NO_TRANS, NW_NO_TRANS, 0.0f, a, b, 2.0f, c),
+                         NW_OK);
+        ASSERT(close_f32(cbuf[0], 2.0 * (1.0 * 1.0 + 2.0 * -1.0 + 3.0 * 0.5), 3));
+    }
+
+    {
+        nw_i8 abuf[6] = {1, 2, 3, -1, 0, 4};
+        float bbuf[3] = {1.0f, -1.0f, 2.0f};
+        float cbuf[2];
+        nw_cmat_i8 a;
+        nw_cmat_f32 b;
+        nw_mat_f32 c;
+        ASSERT_EQ_STATUS(nw_cmat_i8_from_rowmajor(&a, abuf, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_cmat_f32_from_colmajor(&b, bbuf, 3, 1), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_colmajor(&c, cbuf, 2, 1), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_i8_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f, a, 0.5f, b, 0.0f, c),
+                         NW_OK);
+        ASSERT(close_f32(cbuf[0], 0.5 * (1.0 - 2.0 + 6.0), 3));
+        ASSERT(close_f32(cbuf[1], 0.5 * (-1.0 + 0.0 + 8.0), 3));
+    }
+
+    {
+        uint8_t packed[2];
+        float scales[2] = {0.5f, 1.0f};
+        float bbuf[4] = {1.0f, 2.0f, -1.0f, 0.5f};
+        float cbuf[4];
+        nw_cmat_i4 a;
+        nw_cmat_f32 b;
+        nw_mat_f32 c;
+        memset(packed, 0, sizeof(packed));
+        nw_i4_set(packed, 0, 2);
+        nw_i4_set(packed, 1, -2);
+        nw_i4_set(packed + 1, 0, 1);
+        nw_i4_set(packed + 1, 1, 3);
+        ASSERT_EQ_STATUS(nw_cmat_i4_make(&a, packed, 2, scales, 2, 2, 2, 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_cmat_f32_from_rowmajor(&b, bbuf, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&c, cbuf, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_i4_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f, a, b, 0.0f, c),
+                         NW_OK);
+        ASSERT(close_f32(cbuf[0], 0.5 * (2.0 * 1.0 + -2.0 * -1.0), 2));
+        ASSERT(close_f32(cbuf[1], 0.5 * (2.0 * 2.0 + -2.0 * 0.5), 2));
+        ASSERT(close_f32(cbuf[2], 1.0 * (1.0 * 1.0 + 3.0 * -1.0), 2));
+        ASSERT(close_f32(cbuf[3], 1.0 * (1.0 * 2.0 + 3.0 * 0.5), 2));
+    }
+
+    {
+        nw_i8 abuf[2] = {1, 2};
+        float xbuf[3] = {1, 1, 1};
+        float ybuf[2];
+        nw_cmat_i8 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        ASSERT_EQ_STATUS(nw_cmat_i8_from_rowmajor(&a, abuf, 1, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_i8_f32(NW_NO_TRANS, 1.0f, a, 1.0f, x, 0.0f, y),
+                         NW_INVALID_SHAPE);
+        ASSERT_EQ_STATUS(nw_cmat_i4_make(NULL, NULL, 0, NULL, 0, 0, 0, 32),
+                         NW_INVALID_ARGUMENT);
+    }
+
+#if defined(__unix__) || defined(__APPLE__)
+    {
+        long ps = sysconf(_SC_PAGESIZE);
+        void *guard;
+        nw_cmat_i8 a;
+        nw_cvec_f32 x;
+        nw_vec_f32 y;
+        float ybuf[2] = {3.0f, 4.0f};
+        float xbuf[3] = {1.0f, 1.0f, 1.0f};
+        ASSERT(ps > 0);
+        guard = mmap(NULL, (size_t)ps, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        ASSERT(guard != MAP_FAILED);
+        ASSERT_EQ_STATUS(nw_cmat_i8_make(&a, (const nw_i8 *)guard, (size_t)ps / sizeof(nw_i8),
+                                         0, 2, 3, 3, 1),
+                         NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&x, xbuf, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&y, ybuf, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_i8_f32(NW_NO_TRANS, 0.0f, a, 1.0f, x, 2.0f, y), NW_OK);
+        ASSERT(ybuf[0] == 6.0f);
+        ASSERT(ybuf[1] == 8.0f);
+        ybuf[0] = 3.0f;
+        ybuf[1] = 4.0f;
+        ASSERT_EQ_STATUS(nw_gemv_i8_f32(NW_NO_TRANS, 1.0f, a, 0.0f, x, 0.0f, y), NW_OK);
+        ASSERT(ybuf[0] == 0.0f);
+        ASSERT(ybuf[1] == 0.0f);
+        munmap(guard, (size_t)ps);
+    }
+#endif
 
     printf("PASS test_quant\n");
     return 0;

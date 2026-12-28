@@ -41,8 +41,14 @@ i8 to ±127 and i4 to [-8, 7] with round-to-nearest-even. Dots
 `nw_dot_i8_f32` / `nw_dot_u8_f32` / `nw_dot_i4_f32` return
 `scale * sum(q[i]*x[i])` in f32 (u8 subtracts a zero-point). `scale==0`
 writes 0 and does not read q. Empty is 0. Shape mismatch is
-`NW_INVALID_SHAPE`. No hidden allocation. Fused dequant+GEMV/GEMM stays
-P3; GGML layouts stay D006.
+`NW_INVALID_SHAPE`. No hidden allocation.
+
+**Fused dequant (D031).** `nw_gemv_f16_f32` / `nw_gemm_i8_f32` /
+`nw_gemv_i4_f32` and siblings compute f32 GEMV/GEMM from a reduced-precision
+A. No hidden allocation. `alpha==0` does not read A. `scale==0` (i8/u8)
+and per-block `scale==0` (i4) skip quantized storage. `beta==0` is
+write-only. Shape mismatch is `NW_INVALID_SHAPE`. Overlapping byte spans
+are `NW_INVALID_ARGUMENT`. GGML layouts stay D006.
 
 **Complex elementary functions.** `nw_c32_arg` / `nw_c64_arg`, `sqrt`, `exp`,
 `log`, `sin`, `cos`, `pow` follow the C library principal branch, including
@@ -92,7 +98,8 @@ allocator. Alignment is a power of two.
 `nw_backend_info` is versioned (`NW_BACKEND_ABI_VERSION`, `struct_size`).
 `nw_backend_scalar_info` reports the reference algorithm caps, including
 `NW_CAP_F16` / `NW_CAP_BF16` for storage conversion (D029) and
-`NW_CAP_I8` / `NW_CAP_I4` for quantized dots (D030).
+`NW_CAP_I8` / `NW_CAP_I4` for quantized dots and fused dequant GEMV/GEMM
+(D030/D031).
 `nw_backend_active_info` ORs compile-time `NW_CAP_ISA` / `NW_CAP_CBLAS`
 and names the preferred kind (D016). Strict CBLAS (`NW_BLAS_BACKEND=
 NW_BLAS_CBLAS`) returns `NW_UNSUPPORTED` when a view is not

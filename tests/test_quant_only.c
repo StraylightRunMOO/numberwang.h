@@ -26,6 +26,29 @@ int main(void) {
             return 1;
         }
     }
+    {
+        nw_i8 abuf[2] = {2, -4};
+        float xbuf[2] = {1.0f, 1.0f};
+        float ybuf[1] = {99.0f};
+        nw_cmat_i8 a;
+        nw_cvec_f32 xv;
+        nw_vec_f32 yv;
+        if (nw_cmat_i8_from_rowmajor(&a, abuf, 1, 2) != NW_OK) {
+            return 1;
+        }
+        if (nw_cvec_f32_from_span(&xv, xbuf, 2) != NW_OK) {
+            return 1;
+        }
+        if (nw_vec_f32_from_span(&yv, ybuf, 1) != NW_OK) {
+            return 1;
+        }
+        if (nw_gemv_i8_f32(NW_NO_TRANS, 1.0f, a, 0.5f, xv, 0.0f, yv) != NW_OK) {
+            return 1;
+        }
+        if (ybuf[0] != 0.5f * (2.0f - 4.0f)) {
+            return 1;
+        }
+    }
     puts("PASS test_quant_only");
     return 0;
 }

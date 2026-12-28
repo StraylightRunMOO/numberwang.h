@@ -503,3 +503,17 @@ Codecs `nw_i8_from_f32` / `nw_f32_from_i8` (symmetric, clamp ±127, RNE),
 `nw_dot_i8_f32`, `nw_dot_u8_f32`, `nw_dot_i4_f32` accumulate in f32 and
 skip the quantized operand when the scale is 0. Unit-stride i8/u8 dots
 may use NEON. No fused GEMV/GEMM (P3), no GGML (D006), no new ABI IDs.
+
+## D031 — Fused dequant GEMV/GEMM
+
+Quantized weights stay in Ballast pages. Numberwang fuses dequant into
+GEMV/GEMM: `y = α op(A_q) x + β y` and `C = α op(A_q) B + β C` with
+f32 x/B/C/y. A is `nw_cmat_f16` / `bf16` / `i8` / `u8` / `nw_cmat_i4`.
+i8/u8 take a per-tensor scale (u8 also a zero-point). i4 is row-packed
+nibbles with one f32 scale per `NW_I4_BLOCK` along each physical row.
+
+No hidden allocation and no full f32 copy of A. `alpha==0` does not
+read A (or B). i8/u8 `scale==0` and i4 per-block `scale==0` skip that
+quantized storage. `beta==0` is write-only on y/C. CONJ_TRANS equals
+TRANS (real). Unit-stride f16/i8/u8 inner products may use NEON (F16C
+on x86). No CUDA half, no f16 arithmetic GEMM, no GGML (D006), no LoRA.
