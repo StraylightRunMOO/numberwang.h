@@ -35,3 +35,32 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1
+  sanitizers-native:
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build-san-native -DCMAKE_BUILD_TYPE=Debug -DNUMBERWANG_ENABLE_NATIVE=ON -DNUMBERWANG_SANITIZE=address,undefined
+      - run: cmake --build build-san-native --parallel
+      - run: ctest --test-dir build-san-native --output-on-failure
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1
+  optional-backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    runs-on: ubuntu-latest
+    env:
+      CC: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libopenblas-dev liblapacke-dev
+      - run: cmake -S . -B build-obl -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_ENABLE_NATIVE=OFF -DNUMBERWANG_CBLAS=ON -DNUMBERWANG_LAPACK=ON
+      - run: cmake --build build-obl --parallel
+      - run: ctest --test-dir build-obl --output-on-failure
+      - run: cmake -S . -B build-obl-native -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_ENABLE_NATIVE=ON -DNUMBERWANG_CBLAS=ON -DNUMBERWANG_LAPACK=ON
+      - run: cmake --build build-obl-native --parallel
+      - run: ctest --test-dir build-obl-native --output-on-failure

@@ -319,7 +319,8 @@ No extra CMake option and no new capability bit; `NW_CAP_ISA`
 already covers this. `NW_HAS_AVX512` is set in `config.h` from
 `__AVX512F__`. Geometry keeps the 128/256-bit x86 kernels (a single
 vec3 is 12 bytes). AVX-512 geometry / masked tails / AVX-512VL
-scatter stay later. Runtime tests require an AVX-512 host.
+scatter stay later. Unit tests passed on an AVX-512 host
+(D026, AMD EPYC 9V74). Performance baselines stay open.
 
 Vector trip counts use `i < n && n - i >= vlen` rather than
 `i + vlen <= n`. The addition wraps in `size_t`, and GCC 15
@@ -352,7 +353,6 @@ axpy / gemv / gemm / chol. `wangbench_scalar` forces
 `NW_BLAS_BACKEND=SCALAR` in the same tree. CUDA numbers, when
 `NUMBERWANG_CUDA` is on, time launches plus an explicit stream sync.
 Snapshots live in `docs/baselines.md` and are not CTest gates.
-AVX-512 runtime numbers wait for an x86 host.
 
 ## D025 — Register-blocked kernels and calibrated dispatch
 
@@ -368,9 +368,48 @@ NEON f32), then 8×VLEN, 4×(2·VLEN), 4×VLEN, then rank-1 remainder.
 Row-major ISA GEMV processes four rows at a time with two independent
 accumulators per row so the input vector is reused.
 
-`wangbench` times noinline thunks, checks statuses, checksums a few
-outputs, and reports min/median/p95 over 21 samples. `--json FILE`
-and `--csv FILE` dump the table. `wangbench_isa` / `wangbench_cblas`
-force those backends. Inference-shaped sizes (decode GEMV, M=1/8
-GEMM, LoRA, attention panel) sit next to the square snapshots.
-Matched CPU/GPU GEMM is 64 and 256.
+`wangbench` times noinline thunks and reports min/median/p95 over
+21 samples. `--json FILE` and `--csv FILE` dump the table.
+`wangbench_isa` / `wangbench_cblas` force those backends.
+Inference-shaped sizes (decode GEMV, M=1/8 GEMM, LoRA, attention
+panel) sit next to the square snapshots. Matched CPU/GPU GEMM is
+64 and 256. D026 makes a failed verify a nonzero exit.
+
+## D026 — Fatal wangbench, optional-backend CI, thread sweep
+
+`wangbench` compares every kernel's full output to an independent
+binary64-accumulation reference *before* the timed loop. Tolerances
+are two-sided and scale-aware
+(`64 * FLT_EPSILON * (1 + |ref| + scale)`). Cholesky checks
+`L Lᵀ` on the stored triangle. CUDA pulls the device buffer and
+uses the same compare. Alloc, view, kernel, or compare failure
+sets process exit status 1. JSON/CSV carry per-row `ok` and a
+top-level `ok`. Helpers live in `benchmarks/bench_check.h` and
+are asserted by `numberwang_bench_check`.
+
+CI on `ubuntu-latest` installs `libopenblas-dev` and
+`liblapacke-dev` and runs AUTO plus forced CBLAS/ISA/LAPACK
+tests, portable and native. A native ASan/UBSan job covers SIMD
+memory safety. CUDA and Jetson remain host snapshots, not GitHub
+gates. AVX-512 is compile-gated on `__AVX512F__`; GitHub-hosted
+runners are not required to expose it.
+
+AVX-512 unit tests passed on an AMD EPYC 9V74 (GCC 14.2, C11,
+`-O2 -pedantic -Wall -Wextra -Werror`): forced scalar, AVX2+FMA,
+AVX-512+FMA, `-march=native`, and R01–R14. That is correctness
+evidence. There is no AVX-512 wangbench baseline yet.
+
+OpenBLAS 1/2/4/6-thread medians and p95 on Jetson Orin live in
+`docs/baselines.md`. Numberwang never sets
+`OPENBLAS_NUM_THREADS`. Single-thread OpenBLAS does not beat
+NEON on axpy, gemv 256, gemm 8/16, or batch-1 decode; it already
+wins gemm 256, lora r16, and attn 128×64 at one thread. AUTO
+cutoffs stay at D025 (`AXPY_MIN`/`GEMV_MIN` 262144,
+`GEMM_MIN` 96). Decode `1×1024×1024` is above the GEMM cube, so
+AUTO still selects CBLAS; mixed-load callers who want ISA decode
+force `NW_BLAS_ISA` or `OPENBLAS_NUM_THREADS=1`.
+
+`nw_last_dispatch()` stays per-TU thread-local. Cross-worker
+telemetry for Reckon/Pigeon is a later API. Decode GEMV, packed
+GEMV, persistent weight packing, and reduced-precision kernels
+are D027.

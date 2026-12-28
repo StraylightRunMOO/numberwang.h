@@ -36,7 +36,9 @@ Installed CMake package: `find_package(numberwang)` loads
 `numberwang-config.cmake` and `numberwang::numberwang`. The catalog
 `numberwang_regressions` asserts R01–R14.
 Host baselines: `wangbench` / `wangbench_scalar` / `wangbench_isa` /
-`wangbench_cblas`, recorded in [baselines.md](baselines.md) (D024, D025).
+`wangbench_cblas`, recorded in [baselines.md](baselines.md) (D024–D026).
+`wangbench` verifies full outputs against an independent scalar
+reference before timing and exits nonzero on mismatch (D026).
 `nw_last_dispatch()` reports the kernel that accepted the last BLAS or
 LAPACK call. AUTO CBLAS cutoffs are per operation (`NW_CBLAS_AXPY_MIN`,
 `NW_CBLAS_GEMV_MIN`, `NW_CBLAS_GEMM_MIN`).

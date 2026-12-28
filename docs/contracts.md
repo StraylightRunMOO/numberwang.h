@@ -85,9 +85,10 @@ flags as BLAS; vec3 loads never overread the 12-byte struct.
 Packing scratch (D020) is additive: `nw_gemm_packed_*` takes a
 caller `nw_workspace`; `nw_gemm_*` never packs. AVX-512 BLAS (D021)
 is compile-gated on `__AVX512F__` and uses the same ISA dispatch.
-Host snapshots (`docs/baselines.md`, D024/D025) are wall-clock records
-from `wangbench` / `wangbench_scalar` / `wangbench_isa` /
-`wangbench_cblas`; they are not correctness tests.
+Host snapshots (`docs/baselines.md`, D024–D026) are wall-clock
+records from `wangbench` / `wangbench_scalar` / `wangbench_isa` /
+`wangbench_cblas`; they are not CTest gates. `wangbench` itself
+exits nonzero on a kernel or full-output verify failure (D026).
 
 ## Thread safety
 

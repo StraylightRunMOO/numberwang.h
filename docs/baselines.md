@@ -1,14 +1,17 @@
-# Host baselines (D024, D025)
+# Host baselines (D024, D025, D026)
 
 Wall-clock snapshots, not CI gates. Reproduce with `wangbench` /
 `wangbench_scalar` / `wangbench_isa` / `wangbench_cblas`. CUDA times
 include an explicit `nw_cuda_stream_sync` after the timed launches
 (D017: no silent sync). axpy “Gflop/s” counts one flop per element.
 D025 reports min/median/p95 over 21 samples and the per-op
-`nw_last_dispatch()` kind. `--json FILE` / `--csv FILE` dump the table.
+`nw_last_dispatch()` kind. D026 verifies full outputs before timing
+and exits nonzero on mismatch. `--json FILE` / `--csv FILE` dump the
+table including per-row `ok`.
 
 AVX-512 kernels compile when the compiler already defines `__AVX512F__`.
-They have no runtime numbers on this aarch64 host.
+Unit tests passed on an AMD EPYC 9V74 (D026). There is no AVX-512
+wangbench snapshot yet. This aarch64 host does not execute them.
 
 ## Jetson Orin (2026-12-27)
 
@@ -81,8 +84,55 @@ one sync across 200 launches.
 
 ### AVX-512
 
-No runtime. Compile-only check remains
+Compile-only cross check remains
 `clang --target=x86_64-unknown-linux-gnu -mavx512f -mavx2 -mfma`.
+Runtime unit tests (forced scalar, AVX2+FMA, AVX-512+FMA,
+`-march=native`, R01–R14) passed on an AMD EPYC 9V74, GCC 14.2,
+C11, `-O2 -pedantic -Wall -Wextra -Werror`. No wangbench numbers
+from that host.
+
+## Jetson Orin D026 (2026-12-28)
+
+Same host and 15W nvpmodel as D025. `wangbench` now compares every
+output to an independent binary64 reference before the timed loop
+and exits 0 only when every row is `ok`. CPU ISA numbers below are
+from the CUDA-tree `wangbench` (tighter p95 than a back-to-back ISA
+run). OpenBLAS is 0.3.20 with `OPENBLAS_NUM_THREADS` set only in the
+environment; Numberwang never calls `openblas_set_num_threads`.
+
+### OpenBLAS thread sweep (forced CBLAS, f32, median Gflop/s)
+
+| Kernel | ISA | OB 1t | OB 2t | OB 4t | OB 6t | ISA med µs | OB 1t µs | OB 6t µs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| axpy 64k | 2.77 | 2.72 | 4.85 | 8.03 | 8.83 | 23.67 | 24.06 | 7.42 |
+| gemv 256 | 9.54 | 8.43 | 7.86 | 15.47 | 15.61 | 13.74 | 15.56 | 8.39 |
+| gemv 1024 | 7.84 | 8.50 | 13.85 | 17.61 | 23.19 | 267 | 247 | 90 |
+| gemv 4096 | 4.08 | 4.57 | 9.06 | 11.61 | 11.10 | 8233 | 7337 | 3024 |
+| gemm 8×8 | 7.48 | 2.92 | 2.56 | 2.49 | 2.42 | 0.14 | 0.35 | 0.42 |
+| gemm 16×16 | 11.52 | 3.78 | 3.30 | 3.27 | 3.22 | 0.71 | 2.17 | 2.54 |
+| gemm 64×64 | 12.80 | 13.27 | 13.25 | 13.19 | 13.21 | 40.96 | 39.50 | 39.69 |
+| gemm 256×256 | 12.75 | 20.52 | 39.19 | 71.43 | 99.05 | 2631 | 1635 | 339 |
+| gemm 1×1024 decode | 3.42 | 2.32 | 4.37 | 7.67 | 6.96 | 612 | 903 | 301 |
+| gemm 8×1024 prompt | 11.34 | 11.41 | 21.43 | 28.24 | 33.08 | 1479 | 1471 | 507 |
+| gemm lora r16 | 12.69 | 17.56 | 17.07 | 31.38 | 27.98 | 165 | 119 | 75 |
+| gemm attn 128×64 | 12.81 | 21.50 | 38.04 | 53.46 | 42.50 | 164 | 98 | 49 |
+| chol 64 | 1.95 | 1.94 | 1.94 | 1.93 | 1.93 | 44.84 | 45.10 | 45.29 |
+
+Single-thread OpenBLAS does not beat NEON on axpy, gemv 256, gemm
+8/16, or batch-1 decode. It already wins gemm 256, lora r16, and
+attn 128×64 at one thread. Extra OpenBLAS threads help large GEMM
+and GEMV; they do not help gemm 64 (flat at ~13 Gflop/s) and they
+hurt gemm 8/16. AUTO cutoffs stay at D025
+(`AXPY_MIN`/`GEMV_MIN` 262144, `GEMM_MIN` 96) so a contended
+six-core Jetson keeps decode-sized axpy/gemv/gemm≤64 on ISA.
+`1×1024×1024` decode is above the GEMM cube cutoff, so AUTO still
+selects CBLAS; mixed-load callers who want the ISA decode path
+set `NW_BLAS_BACKEND=NW_BLAS_ISA` or `OPENBLAS_NUM_THREADS=1`.
+Skinny-GEMM AUTO and decode kernels are D027.
+
+Matched CPU/GPU GEMM (per-call stream sync, verified): 64×64 is
+41.0 µs ISA vs 37.5 µs cuBLAS (14.0 Gflop/s). 256×256 is 12.8
+Gflop/s ISA vs 291 Gflop/s cuBLAS (115 µs).
 
 ## Reproduce
 
@@ -97,6 +147,13 @@ cmake -S . -B build-bl-cblas -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_CBLAS=ON
 cmake --build build-bl-cblas --target wangbench wangbench_isa wangbench_cblas
 ./build-bl-cblas/benchmarks/wangbench --json /tmp/nw-auto.json
 ./build-bl-cblas/benchmarks/wangbench_cblas --json /tmp/nw-cblas.json
+for t in 1 2 4 6; do
+  OPENBLAS_NUM_THREADS=$t ./build-bl-cblas/benchmarks/wangbench_cblas \
+    --json /tmp/nw-cblas-t$t.json
+done
 cmake -S . -B build-bl-lapack -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_LAPACK=ON
 cmake -S . -B build-bl-cuda -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_CUDA=ON
 ```
+
+`wangbench` exits 1 if any kernel fails or any full-output compare
+misses. JSON carries top-level `"ok"` and per-row `"ok"`.

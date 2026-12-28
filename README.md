@@ -94,8 +94,8 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 P0 contracts through P9 ISA / optional CBLAS / optional CUDA / optional
 LAPACK Cholesky / SIMD geometry / packing scratch / AVX-512 BLAS are
-in tree. Jetson host snapshots: [docs/baselines.md](docs/baselines.md).
-See [docs/API.md](docs/API.md).
+in tree. Jetson host snapshots and the OpenBLAS thread sweep:
+[docs/baselines.md](docs/baselines.md). See [docs/API.md](docs/API.md).
 
 Experimental NN, sampler, sparse and GGML storage modules are not part of the current umbrella.
 

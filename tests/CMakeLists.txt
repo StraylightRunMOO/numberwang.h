@@ -110,6 +110,10 @@ add_executable(numberwang_regressions test_regressions.c)
 target_link_libraries(numberwang_regressions PRIVATE numberwang_internal)
 add_test(NAME numberwang_regressions COMMAND numberwang_regressions)
 
+add_executable(numberwang_bench_check test_bench_check.c)
+target_link_libraries(numberwang_bench_check PRIVATE numberwang_internal)
+add_test(NAME numberwang_bench_check COMMAND numberwang_bench_check)
+
 if(NOT CMAKE_CROSSCOMPILING)
     set(_nw_prefix "${CMAKE_BINARY_DIR}/consumer-prefix")
     add_test(NAME numberwang_install
