@@ -2,6 +2,16 @@
 #include "numberwang/numberwang.h"
 #include <stdio.h>
 
+static nw_status exp_rhs(float t, const float *y, size_t n, float *dydt, void *ud) {
+    (void)t;
+    (void)ud;
+    if (n != 1 || !y || !dydt) {
+        return NW_INVALID_ARGUMENT;
+    }
+    dydt[0] = y[0];
+    return NW_OK;
+}
+
 int main(void) {
     float buf[6] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
     float x[3] = {1.0f, 1.0f, 1.0f};
@@ -65,6 +75,20 @@ int main(void) {
     {
         nw_dual_f32 d = nw_dual_f32_sq(nw_dual_f32_var(3.0f));
         printf("dual x^2 at 3: r=%.1f e=%.1f\n", (double)d.r, (double)d.e);
+    }
+    {
+        float yexp = 1.0f;
+        unsigned char storage[256];
+        nw_workspace ws;
+        st = nw_workspace_init(&ws, storage, sizeof(storage), 32);
+        if (st == NW_OK) {
+            st = nw_ode_rk4_f32(exp_rhs, 0.0f, &yexp, 1, 0.1f, NULL, &ws);
+        }
+        if (st != NW_OK) {
+            fprintf(stderr, "rk4 failed: %s\n", nw_status_string(st));
+            return 1;
+        }
+        printf("rk4 y'=y dt=0.1: y=%.6f\n", (double)yexp);
     }
     printf("backend kind=%u caps=0x%x\n", info.kind, info.caps);
     return 0;

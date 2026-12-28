@@ -27,10 +27,11 @@
 #include "linalg.h"
 #include "geom.h"
 #include "ad.h"
+#include "ode.h"
 
 #if defined(NW_IMPLEMENTATION) && !defined(NW_IMPLEMENTED)
 #define NW_IMPLEMENTED
-/* Out-of-line kernels are reserved for later phases. P0–P5 is header-only. */
+/* Out-of-line kernels are reserved for later phases. P0–P6 is header-only. */
 #endif
 
 #endif /* NUMBERWANG_H */

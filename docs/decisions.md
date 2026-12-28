@@ -72,7 +72,7 @@ Composition `mul(a,b)` applies `b` then `a`. Manifold perturbation is
 right / body-frame: `q ⊕ δ = q ⊗ Exp(δ)`, `T ⊕ ξ = T Exp(ξ)`. `q` and
 `-q` are the same rotation; `nw_so3_log_*` returns the principal vector
 with `||ω|| ≤ π` (canonical `w ≥ 0`). Small-angle Exp/Log use a series.
-Integrators stay in P6. SIMD geometry stays in P9.
+SIMD geometry stays in P9.
 
 ## D012 — Differentiation domain policy
 
@@ -94,3 +94,19 @@ Differentiation is opt-in via callbacks. Numberwang does not rewrite
 arbitrary C. Reverse mode is not in this slice. Complex-step is only
 for real-analytic univariate `f64` lifts. No hidden allocation; no
 dimension cap copied from Lagrange `LG_STM_MAX_DIM`.
+
+## D013 — ODE integration
+
+Generic `dy/dt = f(t, y)` with explicit callbacks. Single steps are
+all-or-nothing on `y`: stages write scratch, then a finite candidate
+is copied. `dt == 0` and `n == 0` succeed without calling `f`.
+Negative `dt` is valid. `nw_ode_rk4_n_*` commits each successful
+step; a later failure leaves the prefix of the trajectory.
+
+Mechanics helpers act on equal-length `x`, `v`, `a`. Frozen-acc
+Verlet matches mathbits: `x += v dt + ½ a dt²`, `v += a dt`.
+Velocity Verlet evaluates acc at the new position with the old `v`.
+STM RK4 dual-lifts each column of `Phi` at the RK4 stage points of
+the real trajectory. Workspace only; no `LG_ODE_MAX_DIM` /
+`LG_STM_MAX_DIM`. Kepler, Wisdom–Holman, DOP853, CR3BP, and Taylor
+jets remain Lagrange's.

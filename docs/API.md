@@ -10,3 +10,5 @@ P4 geometry lives in `include/numberwang/geom.h` (`nw_quat_f32_rotate`,
 `nw_so3_exp_f64`, `nw_rigid_f32_mul`, ...).
 P5 differentiation lives in `include/numberwang/ad.h` (`nw_dual_f32_sq`,
 `nw_jacobian_f64`, `nw_hessian_f32`, `nw_cstep_deriv_f64`, ...).
+P6 integration lives in `include/numberwang/ode.h` (`nw_ode_rk4_f32`,
+`nw_ode_velocity_verlet_f64`, `nw_ode_stm_rk4_f32`, ...).

@@ -121,8 +121,13 @@ later. Domain policy is D012.
 
 ## Integrators — rewrite (P6)
 
+P6 in `ode.h`: `nw_ode_euler/rk2/rk4/rk4_n_*`, `nw_ode_kick/drift/verlet_*`,
+`nw_ode_symplectic_euler_*`, `nw_ode_velocity_verlet_*`,
+`nw_ode_stm_eye/stm_rk4_*`. `f32`/`f64`. Caller workspace, no dim cap
+(R07). Kepler/splitting, DOP853, CR3BP, and Taylor stay in Lagrange.
+
 `mathbits_integrate_euler`, `_verlet`, `_rk4` (hidden malloc R07),
-`vec3f_integrate_verlet`. Generic ODE here; Kepler/splitting stay in Lagrange.
+`vec3f_integrate_verlet` are rewritten as the above.
 
 ## Optimization — rewrite (P8)
 
@@ -147,6 +152,6 @@ not kernels. GGML job dropped from CI.
 
 All of the above is original to this repository at the pinned tag. Lagrange
 math/transform/SIMD/AD/ODE extraction is P4/P5/P6/P10. P4 geometry and
-P5 dual/hyper-dual/Jacobian/Hessian are in tree. CR3BP, STM RK4, and
-Taylor jets stay in Lagrange / P6. Do not import code with uncertain
-licensing.
+P5 dual/hyper-dual/Jacobian/Hessian and P6 generic ODE / STM RK4 are
+in tree. CR3BP and Taylor jets stay in Lagrange. Do not import code
+with uncertain licensing.

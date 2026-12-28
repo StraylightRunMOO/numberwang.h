@@ -9,6 +9,7 @@ add_executable(numberwang_test
     test_linalg.c
     test_geom.c
     test_ad.c
+    test_ode.c
 )
 target_link_libraries(numberwang_test PRIVATE numberwang_internal)
 add_test(NAME numberwang_unit COMMAND numberwang_test)
@@ -32,6 +33,10 @@ add_test(NAME numberwang_geom_only COMMAND numberwang_geom_only)
 add_executable(numberwang_ad_only test_ad_only.c)
 target_link_libraries(numberwang_ad_only PRIVATE numberwang_internal)
 add_test(NAME numberwang_ad_only COMMAND numberwang_ad_only)
+
+add_executable(numberwang_ode_only test_ode_only.c)
+target_link_libraries(numberwang_ode_only PRIVATE numberwang_internal)
+add_test(NAME numberwang_ode_only COMMAND numberwang_ode_only)
 
 add_executable(numberwang_number_abi test_number_abi.c)
 target_link_libraries(numberwang_number_abi PRIVATE numberwang_internal)

@@ -1,4 +1,4 @@
-# Numberwang contracts (P0–P5)
+# Numberwang contracts (P0–P6)
 
 Normative for implementation. Public APIs document purpose, shape, precision,
 ownership, lifetime, alignment, aliasing, errors, thread safety, and
@@ -180,7 +180,7 @@ principal logarithm. `nw_se3_exp_*` uses the SO(3) left Jacobian:
 `t = J_l(ω) v`. Right perturbation is `nw_quat_*_plus` /
 `nw_rigid_*_plus`. Bounding volumes do not allocate.
 
-Vec2/vec4, SIMD geometry, and ODE integrators are later (P6/P9).
+Vec2/vec4 and SIMD geometry are later (P9).
 
 ## Differentiation (P5)
 
@@ -207,4 +207,31 @@ There is no max-dimension cap. Callback failure is propagated.
 Validation failure leaves outputs unchanged where practical; a failing
 column or seed may leave `J` / `H` partially overwritten.
 
-Reverse mode, STM/RK4, and Taylor jets of ODEs are later (P6 / later AD).
+Reverse mode is later. STM RK4 is in `ode.h` (P6). Taylor jets of
+ODEs stay in Lagrange.
+
+## Integration (P6)
+
+Generic first-order ODE steps and second-order mechanics steps in
+`ode.h`, `f32` and `f64`. Conventions are D013.
+
+RHS is `nw_ode_rhs_*`; acc is `nw_ode_acc_*`; dual-lifted RHS is
+`nw_ode_dual_rhs_*`. Callbacks return `nw_status`. There is no
+max-dimension cap and no hidden allocation (R07).
+
+Fixed-step first-order: `nw_ode_euler_*`, midpoint `nw_ode_rk2_*`,
+classic `nw_ode_rk4_*`, and `nw_ode_rk4_n_*` (equal steps). A single
+step commits `y` only after every stage succeeds and the candidate is
+finite. `dt == 0` or `n == 0` is a successful no-op. Negative `dt`
+integrates backward.
+
+Second-order: `nw_ode_kick_*` / `nw_ode_drift_*`, frozen-acc
+`nw_ode_verlet_*` (mathbits Verlet), symplectic Euler, and velocity
+Verlet (acc at the new position; `a` is in/out).
+
+STM: `nw_ode_stm_eye_*` and `nw_ode_stm_rk4_*` advance `y` and
+row-major `Phi` (`n × n`, `Phi[i*n + j] = ∂y_i/∂y0_j`) together via
+dual-number columns. A failing column may leave `Phi` partially
+written; `y` is unchanged until the whole step succeeds.
+
+DOP853, Kepler/splitting, CR3BP, and Taylor jets stay in Lagrange.

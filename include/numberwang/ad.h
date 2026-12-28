@@ -19,7 +19,7 @@
  *   automatically differentiable. Reverse mode is later.
  *   Jacobian/Hessian/FD allocate only through caller nw_workspace.
  *   No max-dimension cap. Complex-step is univariate f64, analytic.
- *   STM / RK4 / Taylor stay in P6; CR3BP stays in Lagrange.
+ *   STM RK4 lives in ode.h. Taylor / CR3BP stay in Lagrange.
  */
 
 #ifndef NUMBERWANG_AD_H

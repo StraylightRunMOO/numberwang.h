@@ -40,5 +40,6 @@ int test_blas(void);
 int test_linalg(void);
 int test_geom(void);
 int test_ad(void);
+int test_ode(void);
 
 #endif

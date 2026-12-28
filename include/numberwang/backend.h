@@ -1,7 +1,8 @@
 /*
  * numberwang - backend.h
  * Versioned backend capability contract. Scalar reference BLAS (P2),
- * dense factorizations (P3), geometry (P4), and differentiation (P5).
+ * dense factorizations (P3), geometry (P4), differentiation (P5),
+ * and ODE integration (P6).
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT
@@ -32,7 +33,8 @@ enum {
     NW_CAP_BLAS3 = 1u << 6,
     NW_CAP_FACTOR = 1u << 7,
     NW_CAP_GEOM = 1u << 8,
-    NW_CAP_AD = 1u << 9
+    NW_CAP_AD = 1u << 9,
+    NW_CAP_ODE = 1u << 10
 };
 
 typedef struct {
@@ -45,7 +47,7 @@ typedef struct {
 NW_INLINE uint32_t nw_backend_scalar_caps(void) {
     return NW_CAP_F32 | NW_CAP_F64 | NW_CAP_C32 | NW_CAP_C64 |
            NW_CAP_BLAS1 | NW_CAP_BLAS2 | NW_CAP_BLAS3 | NW_CAP_FACTOR |
-           NW_CAP_GEOM | NW_CAP_AD;
+           NW_CAP_GEOM | NW_CAP_AD | NW_CAP_ODE;
 }
 
 NW_INLINE nw_backend_info nw_backend_scalar_info(void) {
