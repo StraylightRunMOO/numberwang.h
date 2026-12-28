@@ -18,10 +18,10 @@ extern "C" {
 #endif
 
 /* c32 / c64: two binary32 / binary64 components, not total bit width. */
-typedef mb_complex32 nw_c32;
-typedef mb_complex64 nw_c64;
-typedef mb_f32 nw_f32;
-typedef mb_f64 nw_f64;
+typedef sl_complex32 nw_c32;
+typedef sl_complex64 nw_c64;
+typedef sl_f32 nw_f32;
+typedef sl_f64 nw_f64;
 
 NW_INLINE nw_status nw_mul_size(size_t a, size_t b, size_t *out) {
     if (!out) {
@@ -442,3 +442,4 @@ NW_INLINE int nw_rect_span_overlap(const void *a, size_t a_rows, size_t a_cols,
 #endif
 
 #endif /* NUMBERWANG_CORE_H */
+

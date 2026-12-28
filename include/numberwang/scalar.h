@@ -15,9 +15,6 @@
 #include <complex>
 #else
 #include <complex.h>
-#ifdef I
-#  undef I
-#endif
 #endif
 
 #ifdef __cplusplus
@@ -112,9 +109,71 @@ NW_INLINE int nw_c64_is_zero(nw_c64 a) { return a.re == 0.0 && a.im == 0.0; }
 NW_INLINE int nw_c32_isfinite(nw_c32 a) { return isfinite(a.re) && isfinite(a.im); }
 NW_INLINE int nw_c64_isfinite(nw_c64 a) { return isfinite(a.re) && isfinite(a.im); }
 
-/* Smith's complex division. Caller must reject a zero denominator. */
+/* Internal: x*y + u*v as mantissa times 2^exponent, for finite inputs.
+ * Separately scale each product, so a tiny component is not discarded
+ * just because another component of the same complex number is huge.
+ */
+NW_INLINE double nw_c64_scaled_dot_(double x, double y, double u, double v,
+                                   int *exponent) {
+    int ex, ey, eu, ev;
+    double p = frexp(x, &ex) * frexp(y, &ey);
+    double q = frexp(u, &eu) * frexp(v, &ev);
+    int ep = ex + ey, eq = eu + ev;
+    if (p == 0.0 && q == 0.0) {
+        *exponent = 0;
+        return p + q;
+    }
+    if (p == 0.0) { *exponent = eq; return q; }
+    if (q == 0.0) { *exponent = ep; return p; }
+    *exponent = ep > eq ? ep : eq;
+    return ldexp(p, ep - *exponent) + ldexp(q, eq - *exponent);
+}
+
+NW_INLINE nw_c64 nw_c64_div_scaled_(nw_c64 a, nw_c64 b) {
+    int er, ei, ed;
+    double r = nw_c64_scaled_dot_(a.re, b.re, a.im, b.im, &er);
+    double i = nw_c64_scaled_dot_(a.im, b.re, -a.re, b.im, &ei);
+    double d = nw_c64_scaled_dot_(b.re, b.re, b.im, b.im, &ed);
+    return nw_c64_make(ldexp(r / d, er - ed), ldexp(i / d, ei - ed));
+}
+
+NW_INLINE int nw_c64_extreme_(double x) {
+    double a = nw_abs_f64(x);
+    return a > 1e100 || (a != 0.0 && a < 1e-100);
+}
+
+NW_INLINE int nw_c32_extreme_(float x) {
+    float a = nw_abs_f32(x);
+    return a > 1e10f || (a != 0.0f && a < 1e-10f);
+}
+
+/* Complex division, by value, thread-safe and allocation-free.
+ * Caller must reject a zero denominator. Finite inputs use Smith in the
+ * ordinary exponent range and a scaled path at extreme magnitudes.
+ * Nonfinite inputs retain the IEEE arithmetic behavior of the Smith path;
+ * no correct-rounding guarantee. The result may overflow/underflow when
+ * its mathematical components are outside the representable range.
+ */
+/* Narrow finite binary64 intermediates without out-of-range C casts. */
+NW_INLINE float nw_c32_div_narrow_(double x) {
+    if (x > (double)FLT_MAX) return INFINITY;
+    if (x < -(double)FLT_MAX) return -INFINITY;
+    return (float)x;
+}
+
 NW_INLINE nw_c32 nw_c32_div(nw_c32 a, nw_c32 b) {
     nw_c32 z;
+    if ((nw_c32_extreme_(a.re) || nw_c32_extreme_(a.im) ||
+         nw_c32_extreme_(b.re) || nw_c32_extreme_(b.im)) &&
+        nw_c32_isfinite(a) && nw_c32_isfinite(b) && !nw_c32_is_zero(b)) {
+        /* Every binary32 component product fits in binary64's exponent
+         * range, and its significand product is exact in binary64. */
+        double ar = (double)a.re, ai = (double)a.im;
+        double br = (double)b.re, bi = (double)b.im;
+        double d = br * br + bi * bi;
+        return nw_c32_make(nw_c32_div_narrow_((ar * br + ai * bi) / d),
+                           nw_c32_div_narrow_((ai * br - ar * bi) / d));
+    }
     if (nw_abs_f32(b.re) >= nw_abs_f32(b.im)) {
         float r = b.im / b.re;
         float den = b.re + r * b.im;
@@ -131,6 +190,11 @@ NW_INLINE nw_c32 nw_c32_div(nw_c32 a, nw_c32 b) {
 
 NW_INLINE nw_c64 nw_c64_div(nw_c64 a, nw_c64 b) {
     nw_c64 z;
+    if ((nw_c64_extreme_(a.re) || nw_c64_extreme_(a.im) ||
+         nw_c64_extreme_(b.re) || nw_c64_extreme_(b.im)) &&
+        nw_c64_isfinite(a) && nw_c64_isfinite(b) && !nw_c64_is_zero(b)) {
+        return nw_c64_div_scaled_(a, b);
+    }
     if (nw_abs_f64(b.re) >= nw_abs_f64(b.im)) {
         double r = b.im / b.re;
         double den = b.re + r * b.im;
@@ -259,3 +323,4 @@ NW_INLINE nw_c64 nw_c64_pow(nw_c64 a, nw_c64 b) {
 #endif
 
 #endif /* NUMBERWANG_SCALAR_H */
+

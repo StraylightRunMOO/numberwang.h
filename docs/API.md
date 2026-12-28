@@ -1,6 +1,6 @@
 # API
 
-The mathbits API document is historical. Numberwang has no compatibility shim.
+Numberwang public API by module.
 
 See [contracts.md](contracts.md) and the headers under `include/numberwang/`.
 Complex elementary functions live in `scalar.h` (`nw_c64_exp`, `nw_c32_sqrt`,

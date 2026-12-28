@@ -86,6 +86,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 add_test(NAME numberwang_complex COMMAND numberwang_complex)
 
+add_executable(numberwang_complex_include test_complex_include.c)
+target_link_libraries(numberwang_complex_include PRIVATE numberwang_internal)
+add_test(NAME numberwang_complex_include COMMAND numberwang_complex_include)
+
 add_executable(numberwang_multi_tu test_multi_tu_a.c test_multi_tu_b.c)
 target_link_libraries(numberwang_multi_tu PRIVATE numberwang_internal)
 add_test(NAME numberwang_multi_tu COMMAND numberwang_multi_tu)

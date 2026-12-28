@@ -274,10 +274,10 @@ static int test_trsm_trsv(void) {
     ASSERT_NEAR(nw_mat_f32_get(&bm, 2, 1), 6.0f, 1e-4);
 
     {
-        float I[4] = {1, 0, 0, 1};
+        float identity[4] = {1, 0, 0, 1};
         float X[4] = {3, 4, 5, 6};
         nw_mat_f32 ident, x;
-        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&ident, I, 2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&ident, identity, 2, 2), NW_OK);
         ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&x, X, 2, 2), NW_OK);
         ASSERT_EQ_STATUS(nw_trsm_f32(NW_SIDE_LEFT, NW_UPLO_LOWER, NW_NO_TRANS,
                                      NW_DIAG_NON_UNIT, 1.0f, nw_mat_f32_as_const(ident), x), NW_OK);

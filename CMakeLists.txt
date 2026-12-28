@@ -126,6 +126,7 @@ if(NUMBERWANG_CUDA)
     target_compile_definitions(numberwang_cuda PUBLIC NW_HAVE_CUDA=1)
     target_compile_features(numberwang_cuda PUBLIC c_std_11)
     set_target_properties(numberwang_cuda PROPERTIES
+        EXPORT_NAME cuda
         POSITION_INDEPENDENT_CODE ON
         CUDA_SEPARABLE_COMPILATION OFF
         CUDA_ARCHITECTURES "${CMAKE_CUDA_ARCHITECTURES}")
@@ -180,8 +181,6 @@ endif()
 
 include(GNUInstallDirs)
 install(DIRECTORY include/numberwang DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(FILES include/mathbits/mathbits.h
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/mathbits)
 install(TARGETS numberwang EXPORT numberwang-targets)
 if(NUMBERWANG_CUDA)
     install(TARGETS numberwang_cuda EXPORT numberwang-targets)

@@ -133,7 +133,7 @@ static int test_slerp_and_plus(void) {
 }
 
 static int test_rigid_se3(void) {
-    nw_rigid_f32 T, Ti, I, E, T2;
+    nw_rigid_f32 T, Ti, identity, E, T2;
     nw_vec3_f32 w, v, omega, vel;
     nw_vec3_f32 p, q;
     T = nw_rigid_f32_make(nw_vec3_f32_new(1, 2, 3), nw_quat_f32_identity());
@@ -150,8 +150,8 @@ static int test_rigid_se3(void) {
     ASSERT(vec3_near_f32(w, omega, 1e-4f));
     ASSERT(vec3_near_f32(v, vel, 1e-4f));
 
-    I = nw_rigid_f32_identity();
-    ASSERT_EQ_STATUS(nw_rigid_f32_plus(I, omega, vel, &T2), NW_OK);
+    identity = nw_rigid_f32_identity();
+    ASSERT_EQ_STATUS(nw_rigid_f32_plus(identity, omega, vel, &T2), NW_OK);
     ASSERT(vec3_near_f32(T2.t, E.t, 1e-5f));
     ASSERT(nw_quat_f32_same_rotation(T2.q, E.q, 1e-5f));
     return 0;

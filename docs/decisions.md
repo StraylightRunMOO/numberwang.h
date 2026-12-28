@@ -2,9 +2,7 @@
 
 ## D001 — Rename in place, no legacy ABI
 
-Numberwang replaces mathbits in this git history. Breaking changes are
-authorized. Old public symbols are not shims. `include/mathbits/mathbits.h`
-`#error`s. Baseline tag: `mathbits-0.1.0-experimental`.
+Numberwang is the numerical substrate. Public symbols use the nw_* namespace; there are no compatibility shims.
 
 ## D002 — Repository identity is numberwang.h
 
@@ -14,10 +12,10 @@ matching sibling header-only repos (`suspenders.h`, `telnetty.h`, `swizz.h`).
 The CMake project and include directory remain `numberwang`.
 The GitHub remote is `StraylightRunMOO/numberwang.h`.
 
-## D003 — Keep `mb_*` storage ABI v1
+## D003 — Keep `sl_*` storage ABI v1
 
-`number_abi.h` stays revision 1 with `mb_*` types and
-`MATHBITS_NUMBER_ABI_*` guards so embedders that copied it remain compatible.
+`number_abi.h` stays revision 1 with `sl_*` types and
+`STRAYLIGHT_NUMBER_ABI_*` guards for byte-identical embedded copies.
 Canonical path is `include/numberwang/number_abi.h`. Numberwang views use
 `float` / `double` / `nw_c32` / `nw_c64`.
 
@@ -50,8 +48,7 @@ unrelated languages. BBC/Mitchell and Webb sketch name: review before a
 ## D009 — Scalar reference is authoritative for semantics
 
 Native kernels later must match the scalar contract within documented
-tolerances. Bitwise equality with mathbits is not a goal, including where
-mathbits was wrong.
+tolerances. Bitwise equality with older implementations is not a goal.
 
 ## D010 — P2 overlap checks
 
@@ -104,7 +101,7 @@ Negative `dt` is valid. `nw_ode_rk4_n_*` commits each successful
 step; a later failure leaves the prefix of the trajectory.
 
 Mechanics helpers act on equal-length `x`, `v`, `a`. Frozen-acc
-Verlet matches mathbits: `x += v dt + ½ a dt²`, `v += a dt`.
+Verlet uses: `x += v dt + ½ a dt²`, `v += a dt`.
 Velocity Verlet evaluates acc at the new position with the old `v`.
 STM RK4 dual-lifts each column of `Phi` at the RK4 stage points of
 the real trajectory. Workspace only; no `LG_ODE_MAX_DIM` /
@@ -150,7 +147,7 @@ QR (the Jacobian is already the residual derivative). `λ` rises on a
 rejected step or a non-PD factor and falls on an accepted decrease of
 `||r||`. Jacobian layout matches P5: row-major `m × n`.
 
-mathbits `optim_gd` / `optim_lbfgs` hid malloc and returned success on
+Older optimizers hid malloc and returned success on
 the iteration cap; `optim_lm` was a stub that returned 0. Those are
 gone.
 
@@ -338,11 +335,10 @@ builds `tests/consumer` against `numberwang::numberwang`.
 
 ## D023 — complex elementary functions
 
-`nw_c32_*` / `nw_c64_*` transcedentals (`arg`, `sqrt`, `exp`, `log`,
+`nw_c32_*` / `nw_c64_*` transcendentals (`arg`, `sqrt`, `exp`, `log`,
 `sin`, `cos`, `pow`) use the C library principal branch, including
 signed zero. C copies the `{re,im}` pair through `_Complex` with
 `memcpy` (C11 representation); C++ uses `std::complex`. Results are
 returned by value with libm NaN/Inf. Dual-number domain statuses
 (D012) do not apply. Field arithmetic stays in `scalar.h` and does
-not go through `_Complex`. Division is unscaled Smith; equal
-components near `DBL_MAX` overflow `den` (Inf/NaN).
+not go through `_Complex`. Division uses Smith in the ordinary exponent range and exponent-scaled products at extremes. Finite, nonzero-denominator inputs avoid intermediate overflow; results are not guaranteed correctly rounded. The standard imaginary-unit macro I is not undefined.

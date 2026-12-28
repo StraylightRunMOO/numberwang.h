@@ -4,8 +4,7 @@
 [![Standard](https://img.shields.io/badge/C-11-blue.svg)](https://en.wikipedia.org/wiki/C11_(C_standard_revision))
 
 Header-only C11 numerical substrate: checked views, caller-owned workspace,
-explicit precision, no hidden hot-path allocation. It replaces experimental
-mathbits. The API is not compatible.
+explicit precision, no hidden hot-path allocation. The public numerical API uses the nw_* namespace.
 
 https://github.com/StraylightRunMOO/numberwang.h
 
@@ -40,7 +39,7 @@ include/numberwang/
   workspace.h    caller-owned bump arena
   backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim, ISA, CBLAS, CUDA, LAPACK)
   op.h           trans / uplo / diag / side
-  scalar.h       scalar helpers, c32/c64 arithmetic and transcedentals
+  scalar.h       scalar helpers, c32/c64 arithmetic and transcendentals
   blas.h         strided BLAS 1/2/3 (scalar / ISA / optional CBLAS)
   cuda.h         optional compiled CUDA adapter (not in the umbrella)
   linalg.h       dense factorizations (chol, LU, QR, lstsq, SVD)
@@ -50,7 +49,7 @@ include/numberwang/
   funm.h         dense matrix exponential (scaling-and-squaring Padé)
   krylov.h       CG, restarted GMRES, Krylov expmv
   optim.h        GD, L-BFGS, Levenberg–Marquardt
-  number_abi.h   frozen Straylight storage ABI v1 (mb_*)
+  number_abi.h   frozen Straylight storage ABI v1 (sl_*)
 ```
 
 ## Build
@@ -93,10 +92,9 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 P0 contracts through P9 ISA / optional CBLAS / optional CUDA / optional
 LAPACK Cholesky / SIMD geometry / packing scratch / AVX-512 BLAS are
-in tree. See [docs/roadmap.md](docs/roadmap.md).
+in tree. See [docs/API.md](docs/API.md).
 
-Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
-this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.
+Experimental NN, sampler, sparse and GGML storage modules are not part of the current umbrella.
 
 ## License
 

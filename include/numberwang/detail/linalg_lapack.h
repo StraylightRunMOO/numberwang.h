@@ -10,9 +10,6 @@
 #ifdef NW_HAVE_LAPACK
 
 #include <lapacke.h>
-#ifdef I
-#  undef I
-#endif
 
 #ifndef NW_LAPACK_MIN
 #  define NW_LAPACK_MIN 32u

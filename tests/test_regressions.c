@@ -1,6 +1,6 @@
 /*
  * Catalog regressions R01–R14. Each case asserts the Numberwang contract
- * against the mathbits failure recorded in docs/regressions.md.
+ * against the failure recorded in docs/regressions.md.
  */
 #include "numberwang/numberwang.h"
 #include "test_common.h"
@@ -10,7 +10,7 @@
 #    error "R09: numberwang.h must not include cblas.h unless NW_HAVE_CBLAS"
 #  endif
 #endif
-#if defined(mathbits_set_alloc) || defined(nw_set_alloc)
+#if defined(nw_set_alloc)
 #  error "R12: no process-global allocator on the hot path"
 #endif
 

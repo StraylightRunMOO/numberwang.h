@@ -12,15 +12,13 @@ failure-state guarantees.
 - Macros: `NW_*`
 - CMake: `numberwang::numberwang`
 - Repository identity: https://github.com/StraylightRunMOO/numberwang.h
-- Frozen storage ABI v1 keeps `mb_*` and `MATHBITS_NUMBER_ABI_*`
+- Storage ABI v1 uses `sl_*` and `STRAYLIGHT_NUMBER_ABI_*`
 
-There is no mathbits compatibility ABI. `include/mathbits/mathbits.h` is a
-compile-time error.
 
 ## Precision
 
 `f32` / `f64` / `c32` / `c64`. `c32` is two binary32 components, `c64` two
-binary64. Public ABI uses `nw_c32` / `nw_c64` (`mb_complex32` / `mb_complex64`).
+binary64. Public ABI uses `nw_c32` / `nw_c64` (`sl_complex32` / `sl_complex64`).
 Do not assume C complex or `std::complex` layout. Binary32/binary64 properties
 are required only for features that need them (`number_abi.h` already checks).
 
@@ -28,8 +26,7 @@ are required only for features that need them (`number_abi.h` already checks).
 `log`, `sin`, `cos`, `pow` follow the C library principal branch, including
 signed zero (D023). They return values; domain-invalid inputs produce libm
 NaN/Inf. Dual-number `sqrt`/`log` of a negative real remain `nw_status`
-failures (D012). Field add/sub/mul/div stay native `{re,im}` (unscaled
-Smith); they do not go through `_Complex`.
+failures (D012). Field add/sub/mul/div use native `{re,im}`; division uses Smith for ordinary magnitudes and scaled products at extreme magnitudes. They do not go through `_Complex`. C consumers using scalar.h also receive the standard `<complex.h>` imaginary unit `I`.
 
 ## Status
 
@@ -271,7 +268,7 @@ finite. `dt == 0` or `n == 0` is a successful no-op. Negative `dt`
 integrates backward.
 
 Second-order: `nw_ode_kick_*` / `nw_ode_drift_*`, frozen-acc
-`nw_ode_verlet_*` (mathbits Verlet), symplectic Euler, and velocity
+`nw_ode_verlet_*`, symplectic Euler, and velocity
 Verlet (acc at the new position; `a` is in/out).
 
 STM: `nw_ode_stm_eye_*` and `nw_ode_stm_rk4_*` advance `y` and

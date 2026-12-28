@@ -10,9 +10,6 @@
 #ifdef NW_HAVE_CBLAS
 
 #include <cblas.h>
-#ifdef I
-#  undef I
-#endif
 
 #ifndef NW_CBLAS_VEC_MIN
 #  define NW_CBLAS_VEC_MIN 64u

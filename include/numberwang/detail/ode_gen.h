@@ -192,7 +192,7 @@ NW_INLINE nw_status NW_PASTE2(nw_ode_drift_, NW_SFX)(NW_REAL *x, const NW_REAL *
     return NW_OK;
 }
 
-/* Frozen-acc Verlet: x += v dt + 1/2 a dt², v += a dt. mathbits_integrate_verlet. */
+/* Frozen-acc Verlet: x += v dt + 1/2 a dt², v += a dt. */
 NW_INLINE nw_status NW_PASTE2(nw_ode_verlet_, NW_SFX)(NW_REAL *x, NW_REAL *v, const NW_REAL *a,
                                                      size_t n, NW_REAL dt) {
     size_t i;

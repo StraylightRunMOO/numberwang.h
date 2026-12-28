@@ -1,9 +1,9 @@
 # Regression catalog
 
-Fixtures are pinned against tag `mathbits-0.1.0-experimental`. Tests live in
+Tests live in
 `tests/test_regressions.c` (CTest passing catalog) plus dedicated unit tests.
 
-| ID | Contract | mathbits evidence | Owner | Status |
+| ID | Contract | Original failure | Owner | Status |
 |---|---|---|---|---|
 | R01 | In-place Cholesky reads all of `A` before writing `L`. Aliasing `L==A` must not zero the input first. | `linalg_cholesky` zeros `L` then reads `A` | P3a | done (`nw_chol_factor_*`) |
 | R02 | Transpose is a stride swap, valid for gemm/gemv. | `mat_transpose_view` keeps `ld` | P1 (view) / P2 (gemm) | done |
@@ -16,6 +16,6 @@ Fixtures are pinned against tag `mathbits-0.1.0-experimental`. Tests live in
 | R09 | CBLAS uses official headers and explicit dispatch. No hand-written prototype. | `cblas_sgemm` declaration, unused | P9A | done (`<cblas.h>` via `NUMBERWANG_CBLAS`, `nw_*_try_cblas_*`) |
 | R10 | `beta==0` is write-only. NaN in the output buffer is overwritten, not propagated. | `mat_gemv` reads `y` | P2 | done |
 | R11 | Distinct statuses for invalid shape, singular, not SPD, nonfinite, insufficient workspace. | `int` 0/1 | P0 (enum) / P3 (use) | done |
-| R12 | No process-global allocator mutation on the hot path. | `mathbits_set_alloc` | P0 | done |
+| R12 | No process-global allocator mutation on the hot path. | Global allocator mutation | P0 | done |
 | R13 | SVD is not a default `AᵀA` eigensolve. | `linalg_svd` | P3b | done (one-sided Jacobi) |
 | R14 | Least squares is QR (or SVD), not normal equations. | `linalg_lstsq` | P3b | done (`nw_lstsq_*` pivoted QR) |

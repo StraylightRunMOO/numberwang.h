@@ -1,3 +1,4 @@
+#include <complex.h>
 #include "numberwang/scalar.h"
 #include <float.h>
 #include <math.h>
@@ -32,7 +33,34 @@ int main(void) {
     CHECK(z.re == 22.0 && z.im == -7.0);
     z = nw_c64_div(z, b);
     CHECK(fabs(z.re - a.re) < 1e-14 && fabs(z.im - a.im) < 1e-14);
-    /* Unscaled Smith: den overflows at |re|~|im|~DBL_MAX (libm cdiv scales). */
+    /* A finite self-quotient must not overflow intermediate products. */
+    {
+        double complex native = 1.0 + I;
+        CHECK(creal(native) == 1.0 && cimag(native) == 1.0);
+        z = nw_c64_make(DBL_MAX, DBL_MAX);
+        z = nw_c64_div(z, z);
+        CHECK(z.re == 1.0 && z.im == 0.0);
+        z = nw_c64_make(DBL_MIN, DBL_MIN);
+        z = nw_c64_div(z, z);
+        CHECK(z.re == 1.0 && z.im == 0.0);
+        z = nw_c64_div(nw_c64_make(DBL_MAX, DBL_MIN), nw_c64_make(1.0, 0.0));
+        CHECK(z.re == DBL_MAX && z.im == DBL_MIN);
+        z = nw_c64_div(nw_c64_make(0.0, DBL_MIN), nw_c64_make(DBL_MIN, 0.0));
+        CHECK(z.re == 0.0 && z.im == 1.0);
+        z = nw_c64_make(DBL_MAX, -DBL_MAX);
+        z = nw_c64_div(z, nw_c64_make(DBL_MAX, DBL_MAX));
+        CHECK(z.re == 0.0 && z.im == -1.0);
+        g = nw_c32_make(FLT_MAX, FLT_MAX);
+        g = nw_c32_div(g, g);
+        CHECK(g.re == 1.0f && g.im == 0.0f);
+        g = nw_c32_make(FLT_MIN, FLT_MIN);
+        g = nw_c32_div(g, g);
+        CHECK(g.re == 1.0f && g.im == 0.0f);
+        g = nw_c32_div(nw_c32_make(FLT_MAX, FLT_MIN), nw_c32_make(1.0f, 0.0f));
+        CHECK(g.re == FLT_MAX && g.im == FLT_MIN);
+        g = nw_c32_div(nw_c32_make(FLT_MAX, 0.0f), nw_c32_make(FLT_MIN, 0.0f));
+        CHECK(isinf(g.re) && g.re > 0.0f && g.im == 0.0f);
+    }
     z = nw_c64_div(nw_c64_make(1e300, 1e300), nw_c64_make(1e300, 1e300));
     CHECK(fabs(z.re - 1.0) < 1e-14 && fabs(z.im) < 1e-14);
     CHECK(nw_c64_abs(nw_c64_make(DBL_MAX / 2, DBL_MAX / 2)) > DBL_MAX / 2);
@@ -50,3 +78,4 @@ int main(void) {
     puts("PASS test_complex");
     return 0;
 }
+
