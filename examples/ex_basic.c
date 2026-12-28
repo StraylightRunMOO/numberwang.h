@@ -90,6 +90,41 @@ int main(void) {
         }
         printf("rk4 y'=y dt=0.1: y=%.6f\n", (double)yexp);
     }
+    {
+        float N[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+        float F[4];
+        float S[4] = {4.0f, 1.0f, 1.0f, 3.0f};
+        float b[2] = {1.0f, 2.0f};
+        float xcg[2] = {0.0f, 0.0f};
+        unsigned char storage[4096];
+        nw_workspace ws;
+        nw_mat_f32 nm, fm, sm;
+        st = nw_workspace_init(&ws, storage, sizeof(storage), 32);
+        if (st == NW_OK) {
+            st = nw_mat_f32_from_colmajor(&nm, N, 2, 2);
+        }
+        if (st == NW_OK) {
+            st = nw_mat_f32_from_colmajor(&fm, F, 2, 2);
+        }
+        if (st == NW_OK) {
+            st = nw_expm_f32(nw_mat_f32_as_const(nm), fm, &ws);
+        }
+        if (st != NW_OK) {
+            fprintf(stderr, "expm failed: %s\n", nw_status_string(st));
+            return 1;
+        }
+        printf("expm nilpotent: [[%.1f %.1f] [%.1f %.1f]]\n",
+               (double)F[0], (double)F[2], (double)F[1], (double)F[3]);
+        st = nw_mat_f32_from_rowmajor(&sm, S, 2, 2);
+        if (st == NW_OK) {
+            st = nw_cg_mat_f32(nw_mat_f32_as_const(sm), b, xcg, 2, 1e-6f, 8, &ws, NULL);
+        }
+        if (st != NW_OK) {
+            fprintf(stderr, "cg failed: %s\n", nw_status_string(st));
+            return 1;
+        }
+        printf("cg spd x=[%.4f %.4f]\n", (double)xcg[0], (double)xcg[1]);
+    }
     printf("backend kind=%u caps=0x%x\n", info.kind, info.caps);
     return 0;
 }

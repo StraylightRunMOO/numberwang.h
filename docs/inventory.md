@@ -129,6 +129,14 @@ P6 in `ode.h`: `nw_ode_euler/rk2/rk4/rk4_n_*`, `nw_ode_kick/drift/verlet_*`,
 `mathbits_integrate_euler`, `_verlet`, `_rk4` (hidden malloc R07),
 `vec3f_integrate_verlet` are rewritten as the above.
 
+## Matrix functions / Krylov — rewrite (P7)
+
+No `expm` / GMRES / Lanczos / `funm` existed at the baseline tag.
+P7 adds `funm.h` (`nw_expm_*`, four precisions) and `krylov.h`
+(`nw_cg_*`, `nw_gmres_*`, `nw_expmv_*`, dense `*_mat_*` wrappers;
+`f32`/`f64`). Caller workspace, no dim cap (R07). `logm` / `sqrtm` /
+Schur-Parlett stay later.
+
 ## Optimization — rewrite (P8)
 
 `optim_gd`, `optim_lbfgs`, `optim_lm`. Hidden malloc R07.
@@ -152,6 +160,6 @@ not kernels. GGML job dropped from CI.
 
 All of the above is original to this repository at the pinned tag. Lagrange
 math/transform/SIMD/AD/ODE extraction is P4/P5/P6/P10. P4 geometry and
-P5 dual/hyper-dual/Jacobian/Hessian and P6 generic ODE / STM RK4 are
-in tree. CR3BP and Taylor jets stay in Lagrange. Do not import code
-with uncertain licensing.
+P5 dual/hyper-dual/Jacobian/Hessian and P6 generic ODE / STM RK4 and
+P7 expm / CG / GMRES / expmv are in tree. CR3BP and Taylor jets stay
+in Lagrange. Do not import code with uncertain licensing.

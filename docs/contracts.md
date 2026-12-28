@@ -1,4 +1,4 @@
-# Numberwang contracts (P0–P6)
+# Numberwang contracts (P0–P7)
 
 Normative for implementation. Public APIs document purpose, shape, precision,
 ownership, lifetime, alignment, aliasing, errors, thread safety, and
@@ -235,3 +235,34 @@ dual-number columns. A failing column may leave `Phi` partially
 written; `y` is unchanged until the whole step succeeds.
 
 DOP853, Kepler/splitting, CR3BP, and Taylor jets stay in Lagrange.
+
+## Matrix functions and Krylov (P7)
+
+Dense `expm` in `funm.h` and matrix-free CG / restarted GMRES / Krylov
+`expmv` in `krylov.h`. Conventions are D014.
+
+**expm.** Higham scaling-and-squaring Padé. binary32/c32 use degree 5;
+binary64/c64 use degree 13. Coefficients are the true Padé `c_j`
+(`c_0 = 1`). Square views only. `A` is not modified. `F` may alias `A`
+exactly (same data and strides); partial overlap is `NW_INVALID_ARGUMENT`.
+`||A||_1` chooses the scaling `s`. A nonfinite 1-norm is `NW_NONFINITE`.
+Padé denominator singularity is `NW_SINGULAR`. `n == 0` is a no-op.
+Workspace is seven `n × n` scalar buffers plus `n` pivots.
+`logm` / `sqrtm` / Schur-Parlett stay later (need eigen).
+
+**Krylov.** `f32` and `f64`. `matvec(x, y, n, ud)` computes `y = A x`
+with distinct `x` and `y`. `n == 0` is a successful no-op. Negative
+`rtol` is `NW_INVALID_ARGUMENT`. CG workspace is `3n`. GMRES workspace
+is `V` (`n × (m+1)`), `w` (`n`), Hessenberg `(m+1) × m`, Givens, and
+the small least-squares vectors. Iteration cap is `NW_NO_CONVERGENCE`.
+CG `pᵀAp <= 0` is `NW_NOT_POSITIVE_DEFINITE`. GMRES happy breakdown
+succeeds if the residual is small, otherwise `NW_NUMERICAL_BREAKDOWN`.
+`expmv` builds a Krylov subspace then calls `nw_expm_*` on the small
+Hessenberg. Dense wrappers `nw_cg_mat_*`, `nw_gmres_mat_*`,
+`nw_expmv_mat_*` apply `A` via `gemv`.
+
+**Statuses used.** `NW_INVALID_ARGUMENT`, `NW_INVALID_SHAPE`,
+`NW_OVERFLOW`, `NW_INSUFFICIENT_WORKSPACE`, `NW_SINGULAR`,
+`NW_NOT_POSITIVE_DEFINITE`, `NW_NONFINITE`, `NW_NO_CONVERGENCE`,
+`NW_NUMERICAL_BREAKDOWN`, `NW_CALLBACK_FAILED`. Never success-on-failure
+(R11).

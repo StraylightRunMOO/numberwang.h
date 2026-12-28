@@ -14,6 +14,8 @@ int main(void) {
     rc |= test_geom();
     rc |= test_ad();
     rc |= test_ode();
+    rc |= test_funm();
+    rc |= test_krylov();
     if (rc == 0) {
         printf("all tests passed\n");
     }

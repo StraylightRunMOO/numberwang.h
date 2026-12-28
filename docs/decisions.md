@@ -110,3 +110,22 @@ STM RK4 dual-lifts each column of `Phi` at the RK4 stage points of
 the real trajectory. Workspace only; no `LG_ODE_MAX_DIM` /
 `LG_STM_MAX_DIM`. Kepler, Wisdom–Holman, DOP853, CR3BP, and Taylor
 jets remain Lagrange's.
+
+## D014 — Matrix functions and Krylov
+
+Dense `expm` is Higham scaling-and-squaring Padé, not an eigensolve.
+binary32 and c32 use degree 5 (`θ_5 = 2.539398330063230×10⁻¹`);
+binary64 and c64 use degree 13 (`θ_13 = 5.371920351148152`). The
+coefficients are the true Padé `c_j` with `c_0 = 1`. Integer MATLAB
+`b_j` (~6×10¹⁶) destroy binary32 precision.
+
+`F` may alias `A` exactly. Partial overlap is rejected. Nonfinite
+1-norm is `NW_NONFINITE`. Padé denominator singularity is `NW_SINGULAR`.
+`n == 0` is a no-op. Caller workspace only.
+
+Krylov is matrix-free (`matvec` callbacks) in `f32`/`f64`. Iteration
+cap is `NW_NO_CONVERGENCE`. CG reports `NW_NOT_POSITIVE_DEFINITE` when
+`pᵀAp <= 0`. GMRES happy breakdown is success if the residual is
+small, otherwise `NW_NUMERICAL_BREAKDOWN`. Dense `gemv` wrappers exist
+for tests and small systems. `logm` / `sqrtm` / Schur-Parlett wait on
+eigen (later).
