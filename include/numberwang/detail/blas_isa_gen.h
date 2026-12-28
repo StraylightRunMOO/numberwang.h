@@ -71,7 +71,11 @@ NW_INLINE float nw_isa_hsum_f32(__m512 v) {
 #    define NW_VSTORE2(p, v) _mm256_storeu_ps((p), (v))
 #    define NW_VDUP2(x) _mm256_set1_ps(x)
 #    define NW_VZERO2 _mm256_setzero_ps()
-#    define NW_VFMA2(acc, a, b) _mm256_fmadd_ps((a), (b), (acc))
+#    if NW_HAS_FMA
+#      define NW_VFMA2(acc, a, b) _mm256_fmadd_ps((a), (b), (acc))
+#    else
+#      define NW_VFMA2(acc, a, b) _mm256_add_ps((acc), _mm256_mul_ps((a), (b)))
+#    endif
 #    define NW_VMUL2(a, b) _mm256_mul_ps((a), (b))
 NW_INLINE float nw_isa_hsum256_f32(__m256 v) {
     __m128 lo = _mm256_castps256_ps128(v);
@@ -110,7 +114,11 @@ NW_INLINE double nw_isa_hsum_f64(__m512d v) {
 #    define NW_VSTORE2(p, v) _mm256_storeu_pd((p), (v))
 #    define NW_VDUP2(x) _mm256_set1_pd(x)
 #    define NW_VZERO2 _mm256_setzero_pd()
-#    define NW_VFMA2(acc, a, b) _mm256_fmadd_pd((a), (b), (acc))
+#    if NW_HAS_FMA
+#      define NW_VFMA2(acc, a, b) _mm256_fmadd_pd((a), (b), (acc))
+#    else
+#      define NW_VFMA2(acc, a, b) _mm256_add_pd((acc), _mm256_mul_pd((a), (b)))
+#    endif
 #    define NW_VMUL2(a, b) _mm256_mul_pd((a), (b))
 NW_INLINE double nw_isa_hsum256_f64(__m256d v) {
     __m128d lo = _mm256_castpd256_pd128(v);

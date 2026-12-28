@@ -264,6 +264,285 @@ static int test_i4_invalid_and_empty(void) {
     return 0;
 }
 
+/* D033: independently compute each code's contribution; exercise every
+ * tail length, unaligned starts, signed extremes and fractional zero points. */
+static int test_quant_simd(void) {
+    enum { N = 259 };
+    nw_i8 a[N];
+    nw_u8 u[N];
+    float x[N];
+    uint8_t packed[(N+1)/2];
+    float scales[(N+31)/32];
+    memset(packed, 0, sizeof(packed));
+    for (size_t i = 0; i < N; ++i) {
+        a[i] = (nw_i8)((int)((i*97u+53u)%256u)-128);
+        u[i] = (nw_u8)((i*151u+131u)%256u);
+        x[i] = (float)((int)((i*37u)%211u)-105)/107.0f;
+    }
+    for (size_t n = 0; n < N; ++n) {
+        nw_cvec_i8 av;
+        nw_cvec_u8 uv;
+        nw_cvec_f32 xv;
+        nw_cvec_i4 qv;
+        float got;
+        double ri = 0.0, ru = 0.0, r4 = 0.0;
+        double ni = 0.0, nu = 0.0, n4 = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            double di = (double)a[i+1] * (double)x[i+1] * 0.25;
+            double du = ((double)u[i+1]-129.375) * (double)x[i+1] * 0.125;
+            int code = (int)((i*13u+3u)%16u)-8;
+            double d4;
+            scales[i/32u] = (i/32u)%3u == 1u ? 0.0f : (float)(1u+i/32u)/17.0f;
+            nw_i4_set(packed, i, (int8_t)code);
+            d4 = (double)code * (double)x[i+1] * (double)scales[i/32u];
+            ri += di; ni += fabs(di);
+            ru += du; nu += fabs(du);
+            r4 += d4; n4 += fabs(d4);
+        }
+        ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&av, a+1, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_u8_from_span(&uv, u+1, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&xv, x+1, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_i4_make(&qv, packed, nw_i4_packed_bytes(n), scales,
+                                        nw_i4_scale_count(n, 32), n, 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_dot_i8_f32(av, xv, 0.25f, &got), NW_OK);
+        ASSERT_NEAR(got, ri, 1e-5*(1.0+ni));
+        ASSERT_EQ_STATUS(nw_dot_u8_f32(uv, xv, 0.125f, 129.375f, &got), NW_OK);
+        ASSERT_NEAR(got, ru, 1e-5*(1.0+nu));
+        ASSERT_EQ_STATUS(nw_dot_i4_f32(qv, xv, &got), NW_OK);
+        ASSERT_NEAR(got, r4, 1e-5*(1.0+n4));
+    }
+    /* An enormous scale with tiny x: scale-after-dot is finite even
+     * though pre-scaling the nibble would overflow. */
+    {
+        nw_cvec_i4 qv;
+        nw_cvec_f32 xv;
+        float got;
+        memset(packed, 0x77, 16);
+        for (size_t i = 0; i < 32u; ++i) x[i] = 1.0f/1024.0f;
+        scales[0] = FLT_MAX;
+        ASSERT_EQ_STATUS(nw_cvec_i4_make(&qv, packed, 16, scales, 1, 32, 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&xv, x, 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_dot_i4_f32(qv, xv, &got), NW_OK);
+        ASSERT(got == (224.0f/1024.0f)*FLT_MAX);
+#if defined(__unix__) || defined(__APPLE__)
+        {
+            long ps = sysconf(_SC_PAGESIZE);
+            void *guard;
+            ASSERT(ps > 0);
+            guard = mmap(NULL, (size_t)ps, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            ASSERT(guard != MAP_FAILED);
+            qv.packed = (const uint8_t *)guard;
+            xv.data = (const float *)guard;
+            scales[0] = 0.0f;
+            ASSERT_EQ_STATUS(nw_dot_i4_f32(qv, xv, &got), NW_OK);
+            ASSERT(got == 0.0f);
+            munmap(guard, (size_t)ps);
+        }
+#endif
+    }
+    return 0;
+}
+
+/* Place the last readable element immediately before a protected page.
+ * Over-reading a short tail in an unaligned vector load must fault here,
+ * including loads of unused padding bytes in an odd INT4 tail. */
+static int test_quant_guard_tails(void) {
+#if defined(__unix__) || defined(__APPLE__)
+    long ps = sysconf(_SC_PAGESIZE);
+    uint8_t *q, *u;
+    float *x;
+    ASSERT(ps >= 1024);
+    q = (uint8_t *)mmap(NULL, (size_t)ps*2u, PROT_READ|PROT_WRITE,
+                        MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+    u = (uint8_t *)mmap(NULL, (size_t)ps*2u, PROT_READ|PROT_WRITE,
+                        MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+    x = (float *)mmap(NULL, (size_t)ps*2u, PROT_READ|PROT_WRITE,
+                      MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+    ASSERT(q != MAP_FAILED && u != MAP_FAILED && x != MAP_FAILED);
+    ASSERT(mprotect(q+ps, (size_t)ps, PROT_NONE) == 0);
+    ASSERT(mprotect(u+ps, (size_t)ps, PROT_NONE) == 0);
+    ASSERT(mprotect((uint8_t *)x+ps, (size_t)ps, PROT_NONE) == 0);
+    for (size_t n = 1; n <= 129u; ++n) {
+        nw_cvec_i8 av, bv;
+        nw_cvec_u8 uv;
+        nw_cvec_f32 xv;
+        nw_cvec_i4 qv;
+        int64_t r;
+        float sc[5] = {1, 1, 1, 1, 1}, got;
+        size_t bytes = nw_i4_packed_bytes(n);
+        uint8_t *codes = q+(size_t)ps-n, *p = u+(size_t)ps-n;
+        float *f = (float *)((uint8_t *)x+ps)-n;
+        memset(codes, 0x7f, n);
+        memset(p, 0x7f, n);
+        for (size_t i = 0; i < n; ++i) f[i] = 1.0f;
+        ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&av, (const nw_i8 *)codes, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&bv, (const nw_i8 *)p, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_u8_from_span(&uv, p, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&xv, f, n), NW_OK);
+        ASSERT_EQ_STATUS(nw_dot_i8_f32(av, xv, 1.0f, &got), NW_OK);
+        ASSERT(got == 127.0f*(float)n);
+        ASSERT_EQ_STATUS(nw_dot_u8_f32(uv, xv, 1.0f, 1.0f, &got), NW_OK);
+        ASSERT(got == 126.0f*(float)n);
+        ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_OK);
+        ASSERT(r == INT64_C(16129)*(int64_t)n);
+        p = u+(size_t)ps-bytes;
+        memset(p, 0x87, bytes);
+        ASSERT_EQ_STATUS(nw_cvec_i4_make(&qv, p, bytes, sc,
+                                        nw_i4_scale_count(n, 32), n, 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_dot_i4_f32(qv, xv, &got), NW_OK);
+        ASSERT(got == -(float)(n/2u) + (n%2u ? 7.0f : 0.0f));
+    }
+    munmap(q, (size_t)ps*2u); munmap(u, (size_t)ps*2u); munmap(x, (size_t)ps*2u);
+#endif
+    return 0;
+}
+
+static int test_quant_exact_i8(void) {
+    /* More than INT32_MAX at the worst-case product: catches reductions
+     * that silently wrap a 32-bit total. Also stress all SIMD tails. */
+    enum { N = 131137 };
+    nw_i8 *a = (nw_i8 *)malloc(N), *b = (nw_i8 *)malloc(N);
+    nw_cvec_i8 av, bv;
+    int64_t r = 0, sum = 0;
+    ASSERT(a && b);
+    memset(a, 0x80, N);
+    memset(b, 0x80, N);
+    ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&av, a, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&bv, b, N), NW_OK);
+    ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_OK);
+    ASSERT(r == INT64_C(16384)*N);
+    for (size_t i = 0; i < N; ++i) {
+        a[i] = (nw_i8)((int)((i*137u+21u)%256u)-128);
+        b[i] = (nw_i8)((int)((i*79u+i/256u)%256u)-128);
+        sum += (int64_t)a[i]*(int64_t)b[i];
+    }
+    ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_OK);
+    ASSERT(r == sum);
+    sum = 0;
+    av.data = a+1; bv.data = b+1;
+    for (size_t n = 0; n < 257u; ++n) {
+        av.n = bv.n = n;
+        ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_OK);
+        ASSERT(r == sum);
+        sum += (int64_t)a[n+1]*(int64_t)b[n+1];
+    }
+    av.n = bv.n = 23;
+    av.stride = 2; bv.stride = 0;
+    sum = 0;
+    for (size_t i = 0; i < av.n; ++i) sum += (int64_t)a[1+2*i]*(int64_t)b[1];
+    ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_OK);
+    ASSERT(r == sum);
+    av.n = 24;
+    ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_INVALID_SHAPE);
+    ASSERT(r == sum);
+#if SIZE_MAX > INT64_MAX / 16384
+    av.n = bv.n = (size_t)(INT64_MAX/16384) + 1u;
+    ASSERT_EQ_STATUS(nw_dot_i8_i8(av, bv, &r), NW_OVERFLOW);
+    ASSERT(r == sum);
+#endif
+    free(a); free(b);
+    return 0;
+}
+
+/* GEMM uses the same contiguous reduction with transposed B storage.
+ * Exercise an odd row pitch in packed i4 and nontrivial alpha/beta. */
+static int test_quant_simd_gemm(void) {
+    enum { M = 3, K = 67, N = 4, NB = (K+31)/32, BYTES = (K+1)/2 };
+    nw_i8 a[M*K];
+    nw_u8 u[M*K];
+    uint8_t q4[M*BYTES];
+    float sc[M*NB], b[N*K], c[M*N];
+    nw_cmat_i8 av;
+    nw_cmat_u8 uv;
+    nw_cmat_i4 qv;
+    nw_cmat_f32 bv;
+    nw_mat_f32 cv;
+    double ri[M*N], ru[M*N], r4[M*N];
+    memset(q4, 0, sizeof(q4));
+    for (size_t i = 0; i < M; ++i) {
+        for (size_t k = 0; k < K; ++k) {
+            a[i*K+k] = (nw_i8)((int)((i*41u+k*83u)%256u)-128);
+            u[i*K+k] = (nw_u8)((i*31u+k*103u)%256u);
+            sc[i*NB+k/32u] = k/32u == 1u ? 0.0f : (float)(i+1u)/8.0f;
+            nw_i4_set(q4+i*BYTES, k, (int8_t)((int)((i*3u+k*11u)%16u)-8));
+        }
+    }
+    for (size_t j = 0; j < N; ++j)
+        for (size_t k = 0; k < K; ++k)
+            b[j*K+k] = (float)((int)((j*17u+k*23u)%131u)-65)/64.0f;
+    for (size_t i = 0; i < M; ++i) {
+        for (size_t j = 0; j < N; ++j) {
+            double si = 0.0, su = 0.0, s4 = 0.0;
+            for (size_t k = 0; k < K; ++k) {
+                si += (double)a[i*K+k]*(double)b[j*K+k]*0.125;
+                su += ((double)u[i*K+k]-130.25)*(double)b[j*K+k]*0.25;
+                s4 += (double)((int)((i*3u+k*11u)%16u)-8)*(double)sc[i*NB+k/32u]*(double)b[j*K+k];
+            }
+            ri[i*N+j] = -0.5*si+2.0;
+            ru[i*N+j] = -0.5*su+2.0;
+            r4[i*N+j] = -0.5*s4+2.0;
+        }
+    }
+    ASSERT_EQ_STATUS(nw_cmat_i8_from_rowmajor(&av, a, M, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_cmat_u8_from_rowmajor(&uv, u, M, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_cmat_i4_make(&qv, q4, sizeof(q4), sc, M*NB, M, K, 32), NW_OK);
+    ASSERT_EQ_STATUS(nw_cmat_f32_from_rowmajor(&bv, b, N, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&cv, c, M, N), NW_OK);
+    for (size_t i = 0; i < M*N; ++i) c[i] = 4.0f;
+    ASSERT_EQ_STATUS(nw_gemm_i8_f32(NW_NO_TRANS, NW_TRANS, -0.5f, av, 0.125f, bv, 0.5f, cv), NW_OK);
+    for (size_t i = 0; i < M*N; ++i) { ASSERT_NEAR(c[i], ri[i], 1e-4); c[i] = 4.0f; }
+    ASSERT_EQ_STATUS(nw_gemm_u8_f32(NW_NO_TRANS, NW_TRANS, -0.5f, uv, 0.25f, 130.25f, bv, 0.5f, cv), NW_OK);
+    for (size_t i = 0; i < M*N; ++i) { ASSERT_NEAR(c[i], ru[i], 1e-4); c[i] = 4.0f; }
+    ASSERT_EQ_STATUS(nw_gemm_i4_f32(NW_NO_TRANS, NW_TRANS, -0.5f, qv, bv, 0.5f, cv), NW_OK);
+    for (size_t i = 0; i < M*N; ++i) ASSERT_NEAR(c[i], r4[i], 1e-4);
+    return 0;
+}
+
+static int test_quant_integer_gemv(void) {
+    enum { K = 129, M = 3 };
+    nw_i8 a[M*K], x[K];
+    float y[M*2], ref[M];
+    nw_cmat_i8 av;
+    nw_cvec_i8 xv;
+    nw_vec_f32 yv;
+    for (size_t k = 0; k < K; ++k) x[k] = (nw_i8)((int)(k*107u%256u)-128);
+    for (size_t i = 0; i < M; ++i) {
+        int64_t s = 0;
+        for (size_t k = 0; k < K; ++k) {
+            a[i*K+k] = (nw_i8)((int)((i*11u+k*173u)%256u)-128);
+            s += (int64_t)a[i*K+k]*(int64_t)x[k];
+        }
+        y[i*2u] = 4.0f;
+        y[i*2u+1u] = -19.0f;
+        ref[i] = (float)(-0.5*0.125*0.25*(double)s+2.0);
+    }
+    ASSERT_EQ_STATUS(nw_cmat_i8_from_rowmajor(&av, a, M, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&xv, x, K), NW_OK);
+    ASSERT_EQ_STATUS(nw_vec_f32_make(&yv, y, M*2u, 0, M, 2), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemv_i8_i8_f32(NW_NO_TRANS, -0.5f, av, 0.125f, xv,
+                                      0.25f, 0.5f, yv), NW_OK);
+    for (size_t i = 0; i < M; ++i) {
+        ASSERT(y[2*i] == ref[i]); ASSERT(y[2*i+1] == -19.0f);
+    }
+    ASSERT_EQ_STATUS(nw_gemv_i8_i8_f32(NW_NO_TRANS, 1.0f, av, NAN, xv,
+                                      0.25f, 0.0f, yv), NW_INVALID_ARGUMENT);
+    for (size_t i = 0; i < M; ++i) ASSERT(y[2*i] == ref[i]);
+    ASSERT_EQ_STATUS(nw_gemv_i8_i8_f32(NW_NO_TRANS, 1.0f, av, 0.0f, xv,
+                                      0.25f, 0.0f, yv), NW_OK);
+    for (size_t i = 0; i < M; ++i) ASSERT(y[2*i] == 0.0f);
+    {
+        nw_i8 a2[6] = {1, -2, 3, 4, -5, 6}, x2[2] = {-128, 127};
+        float y2[3] = {NAN, NAN, NAN};
+        ASSERT_EQ_STATUS(nw_cmat_i8_from_rowmajor(&av, a2, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_cvec_i8_from_span(&xv, x2, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&yv, y2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_i8_i8_f32(NW_TRANS, 1.0f, av, 1.0f, xv,
+                                          1.0f, 0.0f, yv), NW_OK);
+        ASSERT(y2[0] == 380.0f && y2[1] == -379.0f && y2[2] == 378.0f);
+    }
+    return 0;
+}
+
 int test_quant(void) {
     int q;
     size_t i;
@@ -271,7 +550,9 @@ int test_quant(void) {
     float scale;
 
     if (test_quant_rounding() || test_quant_metadata() ||
-        test_i4_geometry_and_alias() || test_i4_invalid_and_empty()) {
+        test_i4_geometry_and_alias() || test_i4_invalid_and_empty() ||
+        test_quant_simd() || test_quant_guard_tails() || test_quant_exact_i8() ||
+        test_quant_simd_gemm() || test_quant_integer_gemv()) {
         return 1;
     }
 

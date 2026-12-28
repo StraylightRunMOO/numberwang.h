@@ -20,13 +20,15 @@
 #if NW_HAS_NEON
 #  include <arm_neon.h>
 #endif
-#if NW_HAS_F16C
+#if NW_HAS_F16C || NW_HAS_AVX2 || NW_HAS_AVX512
 #  include <immintrin.h>
 #endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#include "detail/quant_dot.h"
 
 #ifndef NW_I4_BLOCK
 #  define NW_I4_BLOCK 32u
@@ -657,64 +659,14 @@ NW_INLINE nw_status nw_i8_scale_f32(nw_cvec_f32 x, float *scale) {
 }
 
 NW_INLINE float nw_dot_i8_unit_(const nw_i8 *NW_RESTRICT q,
-                                const float *NW_RESTRICT x,
-                                size_t n) {
-    float acc = 0.0f;
-    size_t i = 0;
-#if NW_HAS_NEON
-    float32x4_t v = vdupq_n_f32(0.0f);
-    for (; i < n && n - i >= 8u; i += 8u) {
-        int16x8_t q16 = vmovl_s8(vld1_s8(q + i));
-        float32x4_t qlo = vcvtq_f32_s32(vmovl_s16(vget_low_s16(q16)));
-        float32x4_t qhi = vcvtq_f32_s32(vmovl_s16(vget_high_s16(q16)));
-#  if NW_HAS_FMA
-        v = vfmaq_f32(v, qlo, vld1q_f32(x + i));
-        v = vfmaq_f32(v, qhi, vld1q_f32(x + i + 4u));
-#  else
-        v = vaddq_f32(v, vmulq_f32(qlo, vld1q_f32(x + i)));
-        v = vaddq_f32(v, vmulq_f32(qhi, vld1q_f32(x + i + 4u)));
-#  endif
-    }
-    {
-        float32x2_t s = vadd_f32(vget_low_f32(v), vget_high_f32(v));
-        acc = vget_lane_f32(vpadd_f32(s, s), 0);
-    }
-#endif
-    for (; i < n; ++i) {
-        acc += (float)q[i] * x[i];
-    }
-    return acc;
+                                const float *NW_RESTRICT x, size_t n) {
+    return nw_q_dot8_(q, x, n, 1, 0.0f);
 }
 
 NW_INLINE float nw_dot_u8_unit_(const nw_u8 *NW_RESTRICT q,
                                 const float *NW_RESTRICT x,
                                 float zp, size_t n) {
-    float acc = 0.0f;
-    size_t i = 0;
-#if NW_HAS_NEON
-    float32x4_t v = vdupq_n_f32(0.0f);
-    float32x4_t vzp = vdupq_n_f32(zp);
-    for (; i < n && n - i >= 8u; i += 8u) {
-        uint16x8_t q16 = vmovl_u8(vld1_u8(q + i));
-        float32x4_t qlo = vsubq_f32(vcvtq_f32_u32(vmovl_u16(vget_low_u16(q16))), vzp);
-        float32x4_t qhi = vsubq_f32(vcvtq_f32_u32(vmovl_u16(vget_high_u16(q16))), vzp);
-#  if NW_HAS_FMA
-        v = vfmaq_f32(v, qlo, vld1q_f32(x + i));
-        v = vfmaq_f32(v, qhi, vld1q_f32(x + i + 4u));
-#  else
-        v = vaddq_f32(v, vmulq_f32(qlo, vld1q_f32(x + i)));
-        v = vaddq_f32(v, vmulq_f32(qhi, vld1q_f32(x + i + 4u)));
-#  endif
-    }
-    {
-        float32x2_t s = vadd_f32(vget_low_f32(v), vget_high_f32(v));
-        acc = vget_lane_f32(vpadd_f32(s, s), 0);
-    }
-#endif
-    for (; i < n; ++i) {
-        acc += ((float)q[i] - zp) * x[i];
-    }
-    return acc;
+    return nw_q_dot8_(q, x, n, 0, zp);
 }
 
 NW_INLINE nw_status nw_convert_i8_to_f32(nw_cvec_i8 q, float scale, nw_vec_f32 y) {
@@ -1066,6 +1018,105 @@ NW_INLINE nw_status nw_dot_u8_f32(nw_cvec_u8 q, nw_cvec_f32 x, float scale, floa
     return NW_OK;
 }
 
+/* Keep the length check warning-clean on narrow size_t targets. */
+NW_INLINE int nw_q_i8_length_ok_(size_t n) {
+#if SIZE_MAX > INT64_MAX / 16384
+    return n <= (size_t)(INT64_MAX / 16384);
+#else
+    (void)n;
+    return 1;
+#endif
+}
+
+/* Exact signed-code dot, including -128. All inputs are caller-owned,
+ * valid nonnegative-stride views; read-only operands may alias each other.
+ * Out must be an aligned int64_t, disjoint from both inputs. No allocation;
+ * reentrant on disjoint outputs. Failure leaves out unchanged. Empty dot=0.
+ * Reject lengths for which the worst-case sum could exceed INT64_MAX. */
+NW_INLINE nw_status nw_dot_i8_i8(nw_cvec_i8 a, nw_cvec_i8 b, int64_t *out) {
+    nw_status st;
+    int64_t sum = 0;
+    if (!out) return NW_INVALID_ARGUMENT;
+    if (a.n != b.n) return NW_INVALID_SHAPE;
+    if (!nw_q_i8_length_ok_(a.n)) return NW_OVERFLOW;
+    st = nw_cvec_i8_check_(a);
+    if (st != NW_OK) return st;
+    st = nw_cvec_i8_check_(b);
+    if (st != NW_OK) return st;
+    if (nw_strided_byte_span_overlap(a.data, a.n, a.stride, sizeof(nw_i8),
+                                    out, 1, 1, sizeof(*out)) ||
+        nw_strided_byte_span_overlap(b.data, b.n, b.stride, sizeof(nw_i8),
+                                    out, 1, 1, sizeof(*out))) return NW_INVALID_ARGUMENT;
+    if (a.stride == 1 && b.stride == 1) {
+        sum = nw_q_dot_i8_exact_(a.data, b.data, a.n);
+    } else {
+        for (size_t i = 0; i < a.n; ++i)
+            sum += (int64_t)a.data[i * (size_t)a.stride] *
+                   (int64_t)b.data[i * (size_t)b.stride];
+    }
+    *out = sum;
+    return NW_OK;
+}
+
+/* Explicit symmetric INT8 activation GEMV. Caller quantizes x once into
+ * their own storage; no implicit approximation of the f32 activation API.
+ * y = alpha * a_scale * x_scale * op(a) * x + beta*y.
+ * Both scales must be finite and nonnegative for active work. Exact int64
+ * sums, binary64 scaling/combination, rounded to f32; results beyond the
+ * f32 finite range map to signed infinity. Valid caller-owned views with
+ * normal C alignment, no negative strides, no output/input overlap.
+ * No allocation; reentrant on disjoint outputs; validation failure leaves
+ * y unchanged. Empty output is a no-op. Alpha/scale zero or empty reduction
+ * skips unused operands; beta zero never reads y. CONJ_TRANS equals TRANS. */
+NW_INLINE nw_status nw_gemv_i8_i8_f32(nw_trans trans, float alpha,
+                                      nw_cmat_i8 a, float a_scale,
+                                      nw_cvec_i8 x, float x_scale,
+                                      float beta, nw_vec_f32 y) {
+    nw_status st;
+    size_t m, k;
+    ptrdiff_t rs, cs;
+    if (!nw_trans_valid(trans)) return NW_INVALID_ARGUMENT;
+    if (a.rs < 0 || a.cs < 0) return NW_UNSUPPORTED;
+    if (a.rows != 0 && a.cols != 0 && !a.data) return NW_INVALID_ARGUMENT;
+    st = nw_cvec_i8_check_(x);
+    if (st != NW_OK) return st;
+    st = nw_vec_f32_check_q_(y);
+    if (st != NW_OK) return st;
+    m = trans == NW_NO_TRANS ? a.rows : a.cols;
+    k = trans == NW_NO_TRANS ? a.cols : a.rows;
+    rs = trans == NW_NO_TRANS ? a.rs : a.cs;
+    cs = trans == NW_NO_TRANS ? a.cs : a.rs;
+    if (m != y.n || k != x.n) return NW_INVALID_SHAPE;
+    if (nw_rect_byte_span_overlap(a.data, a.rows, a.cols, a.rs, a.cs, sizeof(nw_i8),
+                                  y.data, y.n, 1, y.stride, 0, sizeof(float)) ||
+        nw_strided_byte_span_overlap(x.data, x.n, x.stride, sizeof(nw_i8),
+                                     y.data, y.n, y.stride, sizeof(float))) return NW_INVALID_ARGUMENT;
+    if (m == 0) return NW_OK;
+    if (alpha == 0.0f || k == 0) return nw_vec_apply_beta_f32_(y, beta);
+    if (!nw_quant_scale_valid_(a_scale) || !nw_quant_scale_valid_(x_scale))
+        return NW_INVALID_ARGUMENT;
+    if (a_scale == 0.0f || x_scale == 0.0f) return nw_vec_apply_beta_f32_(y, beta);
+    if (!nw_q_i8_length_ok_(k)) return NW_OVERFLOW;
+    for (size_t i = 0; i < m; ++i) {
+        const nw_i8 *row = a.data + i * (size_t)rs;
+        float *dest = y.data + i * (size_t)y.stride;
+        int64_t sum = 0;
+        double value;
+        if (cs == 1 && x.stride == 1) {
+            sum = nw_q_dot_i8_exact_(row, x.data, k);
+        } else {
+            for (size_t j = 0; j < k; ++j)
+                sum += (int64_t)row[j * (size_t)cs] *
+                       (int64_t)x.data[j * (size_t)x.stride];
+        }
+        value = (double)alpha * (double)a_scale * (double)x_scale * (double)sum;
+        if (beta != 0.0f) value += (double)beta * (double)*dest;
+        *dest = value > (double)FLT_MAX ? INFINITY :
+                value < -(double)FLT_MAX ? -INFINITY : (float)value;
+    }
+    return NW_OK;
+}
+
 /* Inputs and scale metadata are checked by the public operation once. */
 NW_INLINE float nw_dot_i4_acc_(nw_cvec_i4 q, nw_cvec_f32 x) {
     size_t b;
@@ -1081,6 +1132,11 @@ NW_INLINE float nw_dot_i4_acc_(nw_cvec_i4 q, nw_cvec_f32 x) {
         if (s == 0.0f) {
             continue;
         }
+#if NW_HAS_AVX512 || NW_HAS_AVX2 || NW_HAS_NEON
+        if (q.block == 32u && end - begin == 32u && x.stride == 1) {
+            blk = nw_q_dot4_block32_(q.packed + begin / 2u, x.data + begin);
+        } else
+#endif
         for (i = begin; i < end; ++i) {
             blk += (float)nw_i4_get(q.packed, i) *
                    x.data[(size_t)i * (size_t)x.stride];

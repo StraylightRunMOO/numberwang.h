@@ -208,3 +208,44 @@ cmake -S . -B build-bl-cuda -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_CUDA=ON
 
 `wangbench` exits 1 if any kernel fails or any full-output compare
 misses. JSON carries top-level `"ok"` and per-row `"ok"`.
+
+### Quantized GEMV benchmark (D033)
+
+`wangbench_quant` tests square 1024 and 4096 GEMV with FP32, INT8,
+UINT8, block-32 INT4 and explicit INT8 activation storage. It checks
+every output against an independent binary64 reference before timing.
+Eleven samples of warmed, repeated public calls report median and
+nearest-rank p95; Gop/s counts two operations per weight, and weight
+GB/s counts packed codes plus scales (logical bytes, not measured DRAM
+traffic). Activations are deliberately exactly representable as signed
+i8 / 128, so this checks matched-code arithmetic, not real-model quality.
+Setup (including activation quantization) is excluded.
+
+```sh
+cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DNUMBERWANG_ENABLE_NATIVE=ON
+cmake --build build-native --target wangbench_quant
+./build-native/benchmarks/wangbench_quant
+```
+
+For a before/after comparison against D032, compile the same source
+with the old include directory and `-DNW_BENCH_INTEGER=0`. Record
+CPU, compiler, ISA flags, and thread affinity with results. Use user
+models and measured end-to-end quality before selecting i8 activations.
+
+Local D032 vs D033 run: AMD EPYC 9V74, GCC 14.2.0, C11,
+`-O3 -march=native`, pinned to logical CPU 0, one calling thread,
+warm repeated GEMV, no external BLAS. 4096 × 4096, median milliseconds:
+
+| Weight × activation | D032 ms | D033 ms | Ratio (D032 / D033) |
+|---|---:|---:|---:|
+| FP32 × FP32 | 3.885 | 3.167 | 1.23× (unchanged FP32 path; run variation) |
+| INT8 × FP32 | 15.680 | 0.750 | 20.9× |
+| UINT8 × FP32 | 15.351 | 0.892 | 17.2× |
+| INT4 × FP32 | 18.520 | 2.459 | 7.53× |
+| INT8 × INT8 (VNNI) | n/a | 0.456 | n/a |
+
+These are host observations, not portable guarantees or model
+tokens/second. D033 also measured 0.501 ms for INT8 × INT8 with
+`-mavx2 -mfma -mno-avx512f`; both quantized operands were already
+available. FP32 varies on the shared host; no new FP32 acceleration
+is claimed. ARM/Jetson performance remains to be measured.

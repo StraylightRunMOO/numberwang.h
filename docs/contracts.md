@@ -409,3 +409,39 @@ failure after raising `λ` is `NW_NOT_POSITIVE_DEFINITE` or
 `NW_INSUFFICIENT_WORKSPACE`, `NW_NOT_POSITIVE_DEFINITE`, `NW_NONFINITE`,
 `NW_NO_CONVERGENCE`, `NW_NUMERICAL_BREAKDOWN`, `NW_CALLBACK_FAILED`.
 Never success-on-failure (R11).
+
+## Quantized SIMD and integer activations (D033)
+
+Unit-stride i8/u8 × f32 reductions and full 32-element i4 blocks may
+use SIMD selected by compiler target. Reduction order and FMA may change
+rounding relative to scalar; no bitwise-reproducibility guarantee.
+i4 still applies each scale after its block dot; tails never overread.
+No new alignment or scratch requirements. The existing f32 activation
+APIs do not approximate or requantize x.
+
+`nw_dot_i8_i8(a, b, &sum)` computes the exact signed integer code dot
+using int64_t, with no scale. Both views must have matching lengths,
+nonnegative strides, and valid storage; inputs may overlap each other.
+`sum` must be correctly aligned and disjoint from both inputs. Empty
+dot writes zero. Length above INT64_MAX/16384 gives NW_OVERFLOW.
+Validation failure leaves sum unchanged.
+
+`nw_gemv_i8_i8_f32(trans, alpha, a, a_scale, x, x_scale, beta, y)`
+accepts caller-quantized signed i8 weights and activations, each with a
+finite nonnegative symmetric scale. All 256 signed codes are supported.
+For active work it computes an exact int64 code dot per output, combines
+scales, alpha and beta in binary64, then converts to f32 (values beyond
+the finite f32 range map to signed infinity). No hidden quantization,
+storage, or allocations. Valid views must be backed by stable caller-owned
+storage for the call, with ordinary C alignment and nonnegative strides.
+Inputs may alias each other but y may not overlap their byte spans.
+Empty output is a no-op; zero alpha/empty contracted dimension applies
+beta without reading inputs or validating metadata; otherwise validate
+both scales before writing. Zero scale skips both operands. Beta zero is
+write-only. CONJ_TRANS equals TRANS. Conservative worst-case int64 length
+bound exceeds any practical tensor; failure leaves y unchanged.
+Calls are reentrant on disjoint writable storage.
+
+VNNI is used only when built with AVX512F + AVX512VNNI, and ARM SDOT
+only with NEON + __ARM_FEATURE_DOTPROD. AVX2, NEON, and scalar fallbacks
+remain available. No runtime ISA probing or changes to ABI dtype/layout.

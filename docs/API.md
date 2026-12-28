@@ -13,7 +13,10 @@ INT8 / block INT4 live in `quant.h` (`nw_dot_i8_f32`, `nw_dot_i4_f32`,
 `nw_convert_i8_to_f32`, `nw_cvec_i4`; D030). Fused dequant GEMV/GEMM
 lives there too (`nw_gemv_f16_f32`, `nw_gemm_i8_f32`, `nw_gemv_i4_f32`,
 ...; D031). D032 hardens integer rounding, metadata, sizing, and
-overlap checks; see [contracts.md](contracts.md) for error behavior.
+overlap checks. D033 adds SIMD for contiguous quantized dot products and
+explicit signed-INT8 activation APIs `nw_dot_i8_i8` (exact int64 code dot)
+and `nw_gemv_i8_i8_f32` (caller-provided scales, f32 output);
+see [contracts.md](contracts.md) for error behavior.
 P2 BLAS lives in `include/numberwang/blas.h` (`nw_gemm_f32`, `nw_trsm_c64`, ...).
 P3 factorizations live in `include/numberwang/linalg.h` (`nw_chol_factor_f32`,
 `nw_lu_solve_c64`, `nw_qr_factor_f64`, `nw_lstsq_f32`, `nw_svd_c32`, ...).

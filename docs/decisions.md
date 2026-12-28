@@ -539,3 +539,36 @@ scale spans once per fused operation, not once per dot product.
 Tests cover all four rounding modes, invalid metadata with unchanged
 outputs, SIZE_MAX counts, full-span aliasing, odd tails, subnormal scales,
 and empty reductions. No new dtype IDs or performance claims.
+
+## D033 — Vectorized quantized inference (Kraken)
+
+Unit-stride i8/u8 with f32 activations use compile-time AVX512F, AVX2,
+or NEON widened multiply-accumulate, with multiple independent
+accumulators and bounded scalar tails. Contiguous, complete 32-code i4
+blocks unpack directly into SIMD lanes; the f32 scale is applied after
+the block dot (not to every code before multiplying). Other block sizes,
+partial blocks, and strided operands retain scalar implementations.
+Zero-scale blocks are skipped before loading either operand. This does
+not alter any existing storage or activation precision. Floating-point
+reduction order can differ between scalar and SIMD.
+
+An explicit second path accepts signed i8 activations:
+`nw_dot_i8_i8` gives an exact int64 code dot, and
+`nw_gemv_i8_i8_f32` applies caller-provided symmetric scales, alpha and
+beta using binary64 before storing f32. No implicit activation quantization
+or allocation. AVX512 VNNI uses an exact unsigned-bias correction for the
+signed code dot; ARM DOTPROD uses signed SDOT; AVX2 and baseline NEON
+use widened integer products; scalar fallback handles arbitrary strides.
+Periodic widening of vector totals bounds every int32 lane, and lengths
+above INT64_MAX/16384 are rejected for active integer dots. Code -128
+is accepted even though the symmetric encoder clamps to [-127,127].
+
+This is compile-time selection, not runtime dispatch, and does not change
+`NW_BLAS_BACKEND`. Native binaries must run on compatible hardware.
+`wangbench_quant` measures full public GEMV calls with independent
+binary64 reference checks, including setup-free prequantized activations.
+No GGML layouts, packed activation API, tiled GEMM, or new dtype IDs.
+
+The AVX512 BLAS AVX2 tail now respects the independent FMA target
+flag as well; a reduced target (`-mavx512f -mno-fma`) previously
+failed to compile on the existing BLAS path.
