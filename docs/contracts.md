@@ -43,12 +43,40 @@ i8 to ±127 and i4 to [-8, 7] with round-to-nearest-even. Dots
 writes 0 and does not read q. Empty is 0. Shape mismatch is
 `NW_INVALID_SHAPE`. No hidden allocation.
 
-**Fused dequant (D031).** `nw_gemv_f16_f32` / `nw_gemm_i8_f32` /
+**Quantization validation (D032).** Scales must be finite and nonnegative;
+u8 zero-points must be finite (fractional values are supported).
+Status-returning integer conversions and products reject invalid active
+metadata with `NW_INVALID_ARGUMENT`, before modifying outputs. Scalar
+encoders return code 0 for invalid metadata; scalar decoders return NaN.
+For valid nonzero scales, NaN input maps to 0 (u8: rounded/clamped
+zero-point), infinities saturate, and finite values round to nearest,
+ties to even, independently of the caller's rounding mode. A zero scale
+encodes to 0 (u8: rounded/clamped zero-point) and decodes to 0 without
+reading unused input elements. Deriving a scale from nonfinite input
+(`nw_vec_amax_f32`, `nw_i8_scale_f32`, `nw_convert_f32_to_i4`) returns
+`NW_NONFINITE` with outputs unchanged. Nonzero finite maxima use a
+positive scale even when division would underflow to zero.
+
+I4 sizing helpers use overflow-safe ceiling division; constructors check
+required packed bytes and scale elements (including scale byte capacity).
+A mutable i4 view requires disjoint packed and scale spans. The encoder
+initializes all packed bytes, including the unused high nibble of an odd
+tail. `nw_i4_set` modifies one nibble in an initialized byte and preserves
+its neighbor. Conversions reject overlapping input/output byte spans,
+including for zero scale. Caller owns and keeps all views alive for the
+operation; no alignment beyond the represented C type is required.
+Inputs and scale metadata must remain stable until the operation returns;
+operations are reentrant on disjoint writable storage.
+
+**Fused dequant (D031/D032).** `nw_gemv_f16_f32` / `nw_gemm_i8_f32` /
 `nw_gemv_i4_f32` and siblings compute f32 GEMV/GEMM from a reduced-precision
 A. No hidden allocation. `alpha==0` does not read A. `scale==0` (i8/u8)
 and per-block `scale==0` (i4) skip quantized storage. `beta==0` is
 write-only. Shape mismatch is `NW_INVALID_SHAPE`. Overlapping byte spans
-are `NW_INVALID_ARGUMENT`. GGML layouts stay D006.
+are `NW_INVALID_ARGUMENT`; i4 checks the entire packed and scale spans.
+Empty output is a no-op; zero contracted dimension or `alpha==0` applies
+beta without reading inputs or quantization metadata. Otherwise, i4 scale
+metadata is checked once before writing any output. GGML layouts stay D006.
 
 **Complex elementary functions.** `nw_c32_arg` / `nw_c64_arg`, `sqrt`, `exp`,
 `log`, `sin`, `cos`, `pow` follow the C library principal branch, including

@@ -517,3 +517,25 @@ read A (or B). i8/u8 `scale==0` and i4 per-block `scale==0` skip that
 quantized storage. `beta==0` is write-only on y/C. CONJ_TRANS equals
 TRANS (real). Unit-stride f16/i8/u8 inner products may use NEON (F16C
 on x86). No CUDA half, no f16 arithmetic GEMM, no GGML (D006), no LoRA.
+
+## D032 — Quantization contract hardening
+
+Keep D030/D031 types, layouts, signatures, and allocation-free execution.
+Fix overflow in i4 ceiling division, scale-byte counts, block tails, and
+the full packed/scale span checks in fused GEMM. Writable packed and
+scale spans must not overlap, and encoding defines odd-tail padding.
+
+Integer encoders round bounded values ties-to-even rather than consulting
+`nearbyintf`'s ambient rounding mode. Binary64 intermediates preserve the
+binary32 quotient; u8 compares exact midpoint boundaries to handle
+fractional zero-points and tiny offsets. Reject nonfinite/negative scales
+and nonfinite zero-points in active status-returning operations before
+writing results; scalar codecs have documented fallback values. Reject
+nonfinite input to automatic scale derivation. Zero alpha or empty inner
+dimension applies beta without reading inputs; zero-scale conversion
+and products avoid reading unused quantized storage. Validate the i4
+scale spans once per fused operation, not once per dot product.
+
+Tests cover all four rounding modes, invalid metadata with unchanged
+outputs, SIZE_MAX counts, full-span aliasing, odd tails, subnormal scales,
+and empty reductions. No new dtype IDs or performance claims.

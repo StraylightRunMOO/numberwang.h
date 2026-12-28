@@ -33,14 +33,14 @@ extern "C" {
 #endif
 
 NW_INLINE size_t nw_i4_packed_bytes(size_t n) {
-    return (n + 1u) / 2u;
+    return n / 2u + n % 2u;
 }
 
 NW_INLINE size_t nw_i4_scale_count(size_t n, size_t block) {
     if (n == 0 || block == 0) {
         return 0;
     }
-    return (n + block - 1u) / block;
+    return n / block + (n % block != 0u);
 }
 
 NW_INLINE int8_t nw_i4_get(const uint8_t *packed, size_t i) {
@@ -59,106 +59,175 @@ NW_INLINE void nw_i4_set(uint8_t *packed, size_t i, int8_t q) {
     }
 }
 
+/* Quantization metadata is finite; a zero scale represents an all-zero
+ * block/tensor. Scalar encoders cannot report status: invalid metadata maps
+ * to code 0. Scalar decoders return NaN for invalid metadata.
+ * The final rounding of a bounded quotient is ties-to-even (not nearbyint,
+ * which depends on the caller's rounding mode). Use binary64 intermediates
+ * to avoid binary32 quotient overflow and reduce premature rounding. */
+NW_INLINE int nw_quant_scale_valid_(float scale) {
+    return isfinite(scale) && scale >= 0.0f;
+}
+
+NW_INLINE int nw_quant_u8_params_valid_(float scale, float zp) {
+    return nw_quant_scale_valid_(scale) && isfinite(zp);
+}
+
+/* Bounds are small integer codes. Clamp before converting to int.
+ * NaN is handled explicitly; +/-Inf saturate at the supplied bounds. */
+NW_INLINE int nw_quant_round_(double v, int lo, int hi) {
+    int q;
+    double f;
+    if (isnan(v)) {
+        return 0;
+    }
+    if (v >= (double)hi) {
+        return hi;
+    }
+    if (v <= (double)lo) {
+        return lo;
+    }
+    q = (int)v;
+    f = v - (double)q;
+    if (f > 0.5 || (f == 0.5 && q % 2 != 0)) {
+        ++q;
+    } else if (f < -0.5 || (f == -0.5 && q % 2 != 0)) {
+        --q;
+    }
+    return q;
+}
+
+/* Compare the exact sum of two nonnegative binary64 values with c.
+ * When c/2 <= big <= c, c-big is exact (Sterbenz). No rounding-mode
+ * dependent addition is needed. All callers use finite normal products
+ * of binary32 operands or small half-integer code boundaries. */
+NW_INLINE int nw_quant_pos_sum_cmp_(double a, double b, double c) {
+    double big = a > b ? a : b;
+    double small = a > b ? b : a;
+    double d;
+    if (big > c) {
+        return 1;
+    }
+    if (big < c * 0.5) {
+        return -1;
+    }
+    d = c - big;
+    return (small > d) - (small < d);
+}
+
+/* Compare x/scale + zp with a nonnegative half-integer threshold.
+ * With positive scale this is x + scale*zp vs scale*threshold.
+ * Both products are exact in binary64 for binary32 inputs. Rearrange
+ * mixed signs to compare a sum of nonnegative values, preserving even
+ * sub-ulp displacements from a rounding boundary. */
+NW_INLINE int nw_quant_u8_cmp_(double x, double offset, double threshold) {
+    if (x >= 0.0 && offset >= 0.0) {
+        return nw_quant_pos_sum_cmp_(x, offset, threshold);
+    }
+    if (x < 0.0 && offset < 0.0) {
+        return -1;
+    }
+    if (x >= 0.0) {
+        return -nw_quant_pos_sum_cmp_(-offset, threshold, x);
+    }
+    return -nw_quant_pos_sum_cmp_(-x, threshold, offset);
+}
+
 NW_INLINE nw_i8 nw_i8_from_f32(float x, float scale) {
-    float y;
-    float r;
-    if (!isfinite(x)) {
-        if (isinf(x)) {
-            return x > 0.0f ? (nw_i8)127 : (nw_i8)-127;
-        }
+    if (!nw_quant_scale_valid_(scale) || scale == 0.0f) {
         return 0;
     }
-    if (scale == 0.0f) {
-        return 0;
-    }
-    y = x / scale;
-    if (y >= 127.0f) {
-        return 127;
-    }
-    if (y <= -127.0f) {
-        return (nw_i8)-127;
-    }
-    r = nearbyintf(y);
-    if (r > 127.0f) {
-        return 127;
-    }
-    if (r < -127.0f) {
-        return (nw_i8)-127;
-    }
-    return (nw_i8)r;
+    return (nw_i8)nw_quant_round_((double)x / (double)scale, -127, 127);
 }
 
 NW_INLINE float nw_f32_from_i8(nw_i8 q, float scale) {
-    return scale * (float)q;
+    if (!nw_quant_scale_valid_(scale)) {
+        return NAN;
+    }
+    return scale == 0.0f ? 0.0f : scale * (float)q;
 }
 
 NW_INLINE nw_u8 nw_u8_from_f32(float x, float scale, float zp) {
-    float y;
-    float r;
-    if (!isfinite(x) || scale == 0.0f) {
-        if (isinf(x) && scale != 0.0f) {
-            return x > 0.0f ? (nw_u8)255 : (nw_u8)0;
-        }
-        if (zp >= 255.0f) {
-            return 255;
-        }
-        if (zp <= 0.0f) {
-            return 0;
-        }
-        return (nw_u8)nearbyintf(zp);
-    }
-    y = x / scale + zp;
-    if (y >= 255.0f) {
-        return 255;
-    }
-    if (y <= 0.0f) {
+    if (!nw_quant_u8_params_valid_(scale, zp)) {
         return 0;
     }
-    r = nearbyintf(y);
-    if (r > 255.0f) {
-        return 255;
+    if (scale == 0.0f || isnan(x)) {
+        return (nw_u8)nw_quant_round_((double)zp, 0, 255);
     }
-    if (r < 0.0f) {
-        return 0;
+    if (isinf(x)) {
+        return x > 0.0f ? (nw_u8)255 : (nw_u8)0;
     }
-    return (nw_u8)r;
+    {
+        double sr = (double)scale;
+        double xr = (double)x;
+        double offset = sr * (double)zp;
+        int q = nw_quant_round_((xr + offset) / sr, 0, 255);
+        /* Correct a candidate around an exact midpoint. This also
+         * handles tiny x added to a fractional zero-point under any
+         * rounding mode. Encoding is not an inference hot path. */
+        while (q > 0) {
+            int cmp = nw_quant_u8_cmp_(xr, offset, sr * ((double)q - 0.5));
+            if (cmp < 0 || (cmp == 0 && q % 2 != 0)) {
+                --q;
+            } else {
+                break;
+            }
+        }
+        while (q < 255) {
+            int cmp = nw_quant_u8_cmp_(xr, offset, sr * ((double)q + 0.5));
+            if (cmp > 0 || (cmp == 0 && q % 2 != 0)) {
+                ++q;
+            } else {
+                break;
+            }
+        }
+        return (nw_u8)q;
+    }
 }
 
 NW_INLINE float nw_f32_from_u8(nw_u8 q, float scale, float zp) {
-    return scale * ((float)q - zp);
+    if (!nw_quant_u8_params_valid_(scale, zp)) {
+        return NAN;
+    }
+    return scale == 0.0f ? 0.0f : scale * ((float)q - zp);
 }
 
 NW_INLINE int8_t nw_i4_from_f32(float x, float scale) {
-    float y;
-    float r;
-    if (!isfinite(x)) {
-        if (isinf(x)) {
-            return x > 0.0f ? (int8_t)7 : (int8_t)-8;
-        }
+    if (!nw_quant_scale_valid_(scale) || scale == 0.0f) {
         return 0;
     }
-    if (scale == 0.0f) {
-        return 0;
-    }
-    y = x / scale;
-    if (y >= 7.0f) {
-        return 7;
-    }
-    if (y <= -8.0f) {
-        return (int8_t)-8;
-    }
-    r = nearbyintf(y);
-    if (r > 7.0f) {
-        return 7;
-    }
-    if (r < -8.0f) {
-        return (int8_t)-8;
-    }
-    return (int8_t)r;
+    return (int8_t)nw_quant_round_((double)x / (double)scale, -8, 7);
 }
 
 NW_INLINE float nw_f32_from_i4(int8_t q, float scale) {
-    return scale * (float)q;
+    if (!nw_quant_scale_valid_(scale)) {
+        return NAN;
+    }
+    return scale == 0.0f ? 0.0f : scale * (float)q;
+}
+
+/* Check scale metadata before modifying outputs. Zero scale is valid.
+ * No packed bytes are touched here. */
+NW_INLINE nw_status nw_i4_scales_check_(const float *scale, size_t n) {
+    size_t i;
+    if (n > SIZE_MAX / sizeof(float)) {
+        return NW_OVERFLOW;
+    }
+    if (n != 0 && !scale) {
+        return NW_INVALID_ARGUMENT;
+    }
+    for (i = 0; i < n; ++i) {
+        if (!nw_quant_scale_valid_(scale[i])) {
+            return NW_INVALID_ARGUMENT;
+        }
+    }
+    return NW_OK;
+}
+
+NW_INLINE int nw_i4_storage_overlap_(const uint8_t *packed, size_t bytes,
+                                      const float *scale, size_t n_scale) {
+    return nw_strided_byte_span_overlap(packed, bytes, 1, 1,
+                                         scale, n_scale, 1, sizeof(float));
 }
 
 typedef struct {
@@ -199,6 +268,9 @@ NW_INLINE nw_status nw_cvec_i4_make(nw_cvec_i4 *out,
     }
     need_pack = nw_i4_packed_bytes(n);
     need_scale = nw_i4_scale_count(n, block);
+    if (need_scale > SIZE_MAX / sizeof(float)) {
+        return NW_OVERFLOW;
+    }
     if (n == 0) {
         if (packed_bytes != 0 || n_scale != 0) {
             return NW_INVALID_ARGUMENT;
@@ -236,6 +308,10 @@ NW_INLINE nw_status nw_vec_i4_make(nw_vec_i4 *out,
     st = nw_cvec_i4_make(&c, packed, packed_bytes, scale, n_scale, n, block);
     if (st != NW_OK) {
         return st;
+    }
+    if (nw_i4_storage_overlap_(packed, nw_i4_packed_bytes(c.n),
+                                 scale, nw_i4_scale_count(c.n, c.block))) {
+        return NW_INVALID_ARGUMENT;
     }
     out->packed = packed;
     out->scale = scale;
@@ -290,7 +366,8 @@ NW_INLINE nw_status nw_i4_mat_need_(size_t rows, size_t cols, size_t block,
     if (nw_mul_size(rows, row_bytes, need_pack) != NW_OK) {
         return NW_OVERFLOW;
     }
-    if (nw_mul_size(rows, n_scale, need_scale) != NW_OK) {
+    if (nw_mul_size(rows, n_scale, need_scale) != NW_OK ||
+        *need_scale > SIZE_MAX / sizeof(float)) {
         return NW_OVERFLOW;
     }
     return NW_OK;
@@ -350,6 +427,16 @@ NW_INLINE nw_status nw_mat_i4_make(nw_mat_i4 *out,
     st = nw_cmat_i4_make(&c, packed, packed_bytes, scale, n_scale, rows, cols, block);
     if (st != NW_OK) {
         return st;
+    }
+    {
+        size_t bytes, scales;
+        st = nw_i4_mat_need_(c.rows, c.cols, c.block, &bytes, &scales);
+        if (st != NW_OK) {
+            return st;
+        }
+        if (nw_i4_storage_overlap_(packed, bytes, scale, scales)) {
+            return NW_INVALID_ARGUMENT;
+        }
     }
     out->packed = packed;
     out->scale = scale;
@@ -543,6 +630,9 @@ NW_INLINE nw_status nw_vec_amax_f32(nw_cvec_f32 x, float *out) {
     m = 0.0f;
     for (i = 0; i < x.n; ++i) {
         float a = nw_abs_f32(x.data[(size_t)i * (size_t)x.stride]);
+        if (!isfinite(a)) {
+            return NW_NONFINITE;
+        }
         if (a > m) {
             m = a;
         }
@@ -556,7 +646,13 @@ NW_INLINE nw_status nw_i8_scale_f32(nw_cvec_f32 x, float *scale) {
     if (st != NW_OK) {
         return st;
     }
-    *scale = *scale / 127.0f;
+    {
+        float amax = *scale;
+        *scale = amax / 127.0f;
+        if (amax != 0.0f && *scale == 0.0f) {
+            *scale = FLT_TRUE_MIN;
+        }
+    }
     return NW_OK;
 }
 
@@ -641,19 +737,22 @@ NW_INLINE nw_status nw_convert_i8_to_f32(nw_cvec_i8 q, float scale, nw_vec_f32 y
     if (q.n == 0) {
         return NW_OK;
     }
+    if (!nw_quant_scale_valid_(scale)) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (nw_strided_byte_span_overlap(q.data, q.n, q.stride, sizeof(nw_i8),
+                                     y.data, y.n, y.stride, sizeof(float))) {
+        return NW_INVALID_ARGUMENT;
+    }
     if (scale == 0.0f) {
         for (i = 0; i < y.n; ++i) {
             y.data[(size_t)i * (size_t)y.stride] = 0.0f;
         }
         return NW_OK;
     }
-    if (nw_strided_byte_span_overlap(q.data, q.n, q.stride, sizeof(nw_i8),
-                                     y.data, y.n, y.stride, sizeof(float))) {
-        return NW_INVALID_ARGUMENT;
-    }
     for (i = 0; i < q.n; ++i) {
         y.data[(size_t)i * (size_t)y.stride] =
-            nw_f32_from_i8(q.data[(size_t)i * (size_t)q.stride], scale);
+            scale * (float)q.data[(size_t)i * (size_t)q.stride];
     }
     return NW_OK;
 }
@@ -678,9 +777,19 @@ NW_INLINE nw_status nw_convert_f32_to_i8(nw_cvec_f32 x, float scale, nw_vec_i8 q
     if (x.n == 0) {
         return NW_OK;
     }
+    if (!nw_quant_scale_valid_(scale)) {
+        return NW_INVALID_ARGUMENT;
+    }
     if (nw_strided_byte_span_overlap(x.data, x.n, x.stride, sizeof(float),
                                      q.data, q.n, q.stride, sizeof(nw_i8))) {
         return NW_INVALID_ARGUMENT;
+    }
+    if (scale == 0.0f) {
+        nw_i8 zero = 0;
+        for (i = 0; i < q.n; ++i) {
+            q.data[(size_t)i * (size_t)q.stride] = zero;
+        }
+        return NW_OK;
     }
     for (i = 0; i < x.n; ++i) {
         q.data[(size_t)i * (size_t)q.stride] =
@@ -709,19 +818,22 @@ NW_INLINE nw_status nw_convert_u8_to_f32(nw_cvec_u8 q, float scale, float zp, nw
     if (q.n == 0) {
         return NW_OK;
     }
+    if (!nw_quant_u8_params_valid_(scale, zp)) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (nw_strided_byte_span_overlap(q.data, q.n, q.stride, sizeof(nw_u8),
+                                     y.data, y.n, y.stride, sizeof(float))) {
+        return NW_INVALID_ARGUMENT;
+    }
     if (scale == 0.0f) {
         for (i = 0; i < y.n; ++i) {
             y.data[(size_t)i * (size_t)y.stride] = 0.0f;
         }
         return NW_OK;
     }
-    if (nw_strided_byte_span_overlap(q.data, q.n, q.stride, sizeof(nw_u8),
-                                     y.data, y.n, y.stride, sizeof(float))) {
-        return NW_INVALID_ARGUMENT;
-    }
     for (i = 0; i < q.n; ++i) {
         y.data[(size_t)i * (size_t)y.stride] =
-            nw_f32_from_u8(q.data[(size_t)i * (size_t)q.stride], scale, zp);
+            scale * ((float)q.data[(size_t)i * (size_t)q.stride] - zp);
     }
     return NW_OK;
 }
@@ -746,9 +858,19 @@ NW_INLINE nw_status nw_convert_f32_to_u8(nw_cvec_f32 x, float scale, float zp, n
     if (x.n == 0) {
         return NW_OK;
     }
+    if (!nw_quant_u8_params_valid_(scale, zp)) {
+        return NW_INVALID_ARGUMENT;
+    }
     if (nw_strided_byte_span_overlap(x.data, x.n, x.stride, sizeof(float),
                                      q.data, q.n, q.stride, sizeof(nw_u8))) {
         return NW_INVALID_ARGUMENT;
+    }
+    if (scale == 0.0f) {
+        nw_u8 zero = (nw_u8)nw_quant_round_((double)zp, 0, 255);
+        for (i = 0; i < q.n; ++i) {
+            q.data[(size_t)i * (size_t)q.stride] = zero;
+        }
+        return NW_OK;
     }
     for (i = 0; i < x.n; ++i) {
         q.data[(size_t)i * (size_t)q.stride] =
@@ -761,6 +883,7 @@ NW_INLINE nw_status nw_convert_i4_to_f32(nw_cvec_i4 q, nw_vec_f32 y) {
     nw_status st;
     size_t i;
     size_t packed_n;
+    size_t n_scale;
     st = nw_writable_vec_ok(y.n, y.stride);
     if (st != NW_OK) {
         return st;
@@ -781,15 +904,24 @@ NW_INLINE nw_status nw_convert_i4_to_f32(nw_cvec_i4 q, nw_vec_f32 y) {
         return NW_OK;
     }
     packed_n = nw_i4_packed_bytes(q.n);
+    n_scale = nw_i4_scale_count(q.n, q.block);
+    if (n_scale > SIZE_MAX / sizeof(float)) {
+        return NW_OVERFLOW;
+    }
     if (nw_strided_byte_span_overlap(q.packed, packed_n, 1, 1,
                                      y.data, y.n, y.stride, sizeof(float)) ||
-        nw_strided_byte_span_overlap(q.scale, nw_i4_scale_count(q.n, q.block), 1, sizeof(float),
+        nw_strided_byte_span_overlap(q.scale, n_scale, 1, sizeof(float),
                                      y.data, y.n, y.stride, sizeof(float))) {
         return NW_INVALID_ARGUMENT;
     }
+    st = nw_i4_scales_check_(q.scale, n_scale);
+    if (st != NW_OK) {
+        return st;
+    }
     for (i = 0; i < q.n; ++i) {
-        y.data[(size_t)i * (size_t)y.stride] =
-            nw_f32_from_i4(nw_i4_get(q.packed, i), q.scale[i / q.block]);
+        float scale = q.scale[i / q.block];
+        y.data[(size_t)i * (size_t)y.stride] = scale == 0.0f ? 0.0f :
+            scale * (float)nw_i4_get(q.packed, i);
     }
     return NW_OK;
 }
@@ -818,19 +950,28 @@ NW_INLINE nw_status nw_convert_f32_to_i4(nw_cvec_f32 x, nw_vec_i4 q) {
     }
     packed_n = nw_i4_packed_bytes(q.n);
     n_scale = nw_i4_scale_count(q.n, q.block);
+    if (n_scale > SIZE_MAX / sizeof(float)) {
+        return NW_OVERFLOW;
+    }
     if (nw_strided_byte_span_overlap(x.data, x.n, x.stride, sizeof(float),
                                      q.packed, packed_n, 1, 1) ||
         nw_strided_byte_span_overlap(x.data, x.n, x.stride, sizeof(float),
-                                     q.scale, n_scale, 1, sizeof(float))) {
+                                     q.scale, n_scale, 1, sizeof(float)) ||
+        nw_i4_storage_overlap_(q.packed, packed_n, q.scale, n_scale)) {
         return NW_INVALID_ARGUMENT;
     }
+    /* Validate before writing either output. A derived scale cannot encode
+     * nonfinite input. Start with defined bytes, including the odd tail. */
+    for (i = 0; i < x.n; ++i) {
+        if (!isfinite(x.data[(size_t)i * (size_t)x.stride])) {
+            return NW_NONFINITE;
+        }
+    }
+    memset(q.packed, 0, packed_n);
     for (b = 0; b < n_scale; ++b) {
         size_t begin = b * q.block;
-        size_t end = begin + q.block;
+        size_t end = begin + (q.n - begin < q.block ? q.n - begin : q.block);
         float amax = 0.0f;
-        if (end > q.n) {
-            end = q.n;
-        }
         for (i = begin; i < end; ++i) {
             float a = nw_abs_f32(x.data[(size_t)i * (size_t)x.stride]);
             if (a > amax) {
@@ -838,6 +979,9 @@ NW_INLINE nw_status nw_convert_f32_to_i4(nw_cvec_f32 x, nw_vec_i4 q) {
             }
         }
         q.scale[b] = amax / 7.0f;
+        if (amax != 0.0f && q.scale[b] == 0.0f) {
+            q.scale[b] = FLT_TRUE_MIN;
+        }
         for (i = begin; i < end; ++i) {
             nw_i4_set(q.packed, i,
                       nw_i4_from_f32(x.data[(size_t)i * (size_t)x.stride], q.scale[b]));
@@ -859,6 +1003,9 @@ NW_INLINE nw_status nw_dot_i8_f32(nw_cvec_i8 q, nw_cvec_f32 x, float scale, floa
     }
     if (q.n != x.n) {
         return NW_INVALID_SHAPE;
+    }
+    if (x.n != 0 && !nw_quant_scale_valid_(scale)) {
+        return NW_INVALID_ARGUMENT;
     }
     if (x.n == 0 || scale == 0.0f) {
         *out = 0.0f;
@@ -895,6 +1042,9 @@ NW_INLINE nw_status nw_dot_u8_f32(nw_cvec_u8 q, nw_cvec_f32 x, float scale, floa
     if (q.n != x.n) {
         return NW_INVALID_SHAPE;
     }
+    if (x.n != 0 && !nw_quant_u8_params_valid_(scale, zp)) {
+        return NW_INVALID_ARGUMENT;
+    }
     if (x.n == 0 || scale == 0.0f) {
         *out = 0.0f;
         return NW_OK;
@@ -916,12 +1066,33 @@ NW_INLINE nw_status nw_dot_u8_f32(nw_cvec_u8 q, nw_cvec_f32 x, float scale, floa
     return NW_OK;
 }
 
-NW_INLINE nw_status nw_dot_i4_f32(nw_cvec_i4 q, nw_cvec_f32 x, float *out) {
-    nw_status st;
+/* Inputs and scale metadata are checked by the public operation once. */
+NW_INLINE float nw_dot_i4_acc_(nw_cvec_i4 q, nw_cvec_f32 x) {
     size_t b;
     size_t i;
-    size_t n_scale;
+    size_t n_scale = nw_i4_scale_count(q.n, q.block);
     float acc;
+    acc = 0.0f;
+    for (b = 0; b < n_scale; ++b) {
+        float s = q.scale[b];
+        float blk = 0.0f;
+        size_t begin = b * q.block;
+        size_t end = begin + (q.n - begin < q.block ? q.n - begin : q.block);
+        if (s == 0.0f) {
+            continue;
+        }
+        for (i = begin; i < end; ++i) {
+            blk += (float)nw_i4_get(q.packed, i) *
+                   x.data[(size_t)i * (size_t)x.stride];
+        }
+        acc += s * blk;
+    }
+    return acc;
+}
+
+NW_INLINE nw_status nw_dot_i4_f32(nw_cvec_i4 q, nw_cvec_f32 x, float *out) {
+    nw_status st;
+    size_t n_scale;
     if (!out) {
         return NW_INVALID_ARGUMENT;
     }
@@ -943,25 +1114,11 @@ NW_INLINE nw_status nw_dot_i4_f32(nw_cvec_i4 q, nw_cvec_f32 x, float *out) {
         return NW_INVALID_ARGUMENT;
     }
     n_scale = nw_i4_scale_count(q.n, q.block);
-    acc = 0.0f;
-    for (b = 0; b < n_scale; ++b) {
-        float s = q.scale[b];
-        float blk = 0.0f;
-        size_t begin = b * q.block;
-        size_t end = begin + q.block;
-        if (s == 0.0f) {
-            continue;
-        }
-        if (end > q.n) {
-            end = q.n;
-        }
-        for (i = begin; i < end; ++i) {
-            blk += (float)nw_i4_get(q.packed, i) *
-                   x.data[(size_t)i * (size_t)x.stride];
-        }
-        acc += s * blk;
+    st = nw_i4_scales_check_(q.scale, n_scale);
+    if (st != NW_OK) {
+        return st;
     }
-    *out = acc;
+    *out = nw_dot_i4_acc_(q, x);
     return NW_OK;
 }
 
@@ -982,6 +1139,7 @@ NW_INLINE nw_status nw_dot_i4_f32(nw_cvec_i4 q, nw_cvec_f32 x, float *out) {
 #define NW_Q_TO_F32(e) ((float)(e))
 #define NW_Q_DOT_UNIT(q, x, n) nw_dot_i8_unit_((q), (x), (n))
 #define NW_Q_PARAMS float scale,
+#define NW_Q_VALID nw_quant_scale_valid_(scale)
 #define NW_Q_SKIP (scale == 0.0f)
 #define NW_Q_SCALE(acc) ((acc) * (scale))
 #include "detail/fused_gen.h"
@@ -991,6 +1149,7 @@ NW_INLINE nw_status nw_dot_i4_f32(nw_cvec_i4 q, nw_cvec_f32 x, float *out) {
 #define NW_Q_TO_F32(e) ((float)(e) - (zp))
 #define NW_Q_DOT_UNIT(q, x, n) nw_dot_u8_unit_((q), (x), (zp), (n))
 #define NW_Q_PARAMS float scale, float zp,
+#define NW_Q_VALID nw_quant_u8_params_valid_(scale, zp)
 #define NW_Q_SKIP (scale == 0.0f)
 #define NW_Q_SCALE(acc) ((acc) * (scale))
 #include "detail/fused_gen.h"
@@ -1062,8 +1221,12 @@ NW_INLINE nw_status nw_gemv_i4_f32(nw_trans trans, float alpha, nw_cmat_i4 a,
     if (y.n == 0) {
         return NW_OK;
     }
-    if (alpha == 0.0f) {
+    if (alpha == 0.0f || kdim == 0) {
         return nw_vec_apply_beta_f32_(y, beta);
+    }
+    st = nw_i4_scales_check_(a.scale, n_scale);
+    if (st != NW_OK) {
+        return st;
     }
     if (trans == NW_NO_TRANS) {
         for (i = 0; i < m; ++i) {
@@ -1073,10 +1236,7 @@ NW_INLINE nw_status nw_gemv_i4_f32(nw_trans trans, float alpha, nw_cmat_i4 a,
             if (st != NW_OK) {
                 return st;
             }
-            st = nw_dot_i4_f32(row, x, &acc);
-            if (st != NW_OK) {
-                return st;
-            }
+            acc = nw_dot_i4_acc_(row, x);
             acc *= alpha;
             if (beta == 0.0f) {
                 y.data[(size_t)i * (size_t)y.stride] = acc;
@@ -1153,9 +1313,9 @@ NW_INLINE nw_status nw_gemm_i4_f32(nw_trans ta, nw_trans tb, float alpha, nw_cma
     if (st != NW_OK) {
         return st;
     }
-    if (nw_rect_byte_span_overlap(a.packed, packed_n == 0 ? 0 : 1, packed_n, 1, 0, 1,
+    if (nw_rect_byte_span_overlap(a.packed, packed_n, 1, 1, 0, 1,
                                   c.data, c.rows, c.cols, c.rs, c.cs, sizeof(float)) ||
-        nw_rect_byte_span_overlap(a.scale, n_scale == 0 ? 0 : 1, n_scale, 1, 0, sizeof(float),
+        nw_rect_byte_span_overlap(a.scale, n_scale, 1, 1, 0, sizeof(float),
                                   c.data, c.rows, c.cols, c.rs, c.cs, sizeof(float)) ||
         nw_rect_byte_span_overlap(b.data, b.rows, b.cols, b.rs, b.cs, sizeof(float),
                                   c.data, c.rows, c.cols, c.rs, c.cs, sizeof(float))) {
@@ -1164,8 +1324,12 @@ NW_INLINE nw_status nw_gemm_i4_f32(nw_trans ta, nw_trans tb, float alpha, nw_cma
     if (c.rows == 0 || c.cols == 0) {
         return NW_OK;
     }
-    if (alpha == 0.0f) {
+    if (alpha == 0.0f || kdim == 0) {
         return nw_mat_apply_beta_f32_(c, beta);
+    }
+    st = nw_i4_scales_check_(a.scale, n_scale);
+    if (st != NW_OK) {
+        return st;
     }
     for (j = 0; j < c.cols; ++j) {
         nw_cvec_f32 bj;
@@ -1180,10 +1344,7 @@ NW_INLINE nw_status nw_gemm_i4_f32(nw_trans ta, nw_trans tb, float alpha, nw_cma
                 if (st != NW_OK) {
                     return st;
                 }
-                st = nw_dot_i4_f32(row, bj, &acc);
-                if (st != NW_OK) {
-                    return st;
-                }
+                acc = nw_dot_i4_acc_(row, bj);
                 acc *= alpha;
                 if (beta == 0.0f) {
                     c.data[(size_t)i * (size_t)c.rs + (size_t)j * (size_t)c.cs] = acc;

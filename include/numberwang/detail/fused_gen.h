@@ -7,6 +7,7 @@
  *   NW_Q_TO_F32(e) convert one A element to f32 (may use extra params)
  * Optional:
  *   NW_Q_PARAMS    extra parameters after A (must end with a comma)
+ *   NW_Q_VALID     validate explicit quantization metadata
  *   NW_Q_SKIP      skip reading A (e.g. scale==0)
  *   NW_Q_SCALE(acc) apply a scale to the inner product
  *   NW_Q_DOT_UNIT(q, x, n) unit-stride inner product before scale
@@ -32,6 +33,9 @@
 #ifndef NW_Q_PARAMS
 #  define NW_Q_PARAMS
 #  define NW_Q_PARAMS_DEFAULT_ 1
+#endif
+#ifndef NW_Q_VALID
+#  define NW_Q_VALID 1
 #endif
 #ifndef NW_Q_SKIP
 #  define NW_Q_SKIP 0
@@ -86,7 +90,13 @@ NW_INLINE nw_status NW_Q_GEMV(nw_trans trans, float alpha, NW_Q_CMAT a, NW_Q_PAR
     if (y.n == 0) {
         return NW_OK;
     }
-    if (alpha == 0.0f || (NW_Q_SKIP)) {
+    if (alpha == 0.0f || aop.cols == 0) {
+        return nw_vec_apply_beta_f32_(y, beta);
+    }
+    if (!(NW_Q_VALID)) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (NW_Q_SKIP) {
         return nw_vec_apply_beta_f32_(y, beta);
     }
     for (i = 0; i < aop.rows; ++i) {
@@ -162,7 +172,13 @@ NW_INLINE nw_status NW_Q_GEMM(nw_trans ta, nw_trans tb, float alpha, NW_Q_CMAT a
     if (c.rows == 0 || c.cols == 0) {
         return NW_OK;
     }
-    if (alpha == 0.0f || (NW_Q_SKIP)) {
+    if (alpha == 0.0f || aop.cols == 0) {
+        return nw_mat_apply_beta_f32_(c, beta);
+    }
+    if (!(NW_Q_VALID)) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (NW_Q_SKIP) {
         return nw_mat_apply_beta_f32_(c, beta);
     }
     for (i = 0; i < c.rows; ++i) {
@@ -205,6 +221,7 @@ NW_INLINE nw_status NW_Q_GEMM(nw_trans ta, nw_trans tb, float alpha, NW_Q_CMAT a
 #  undef NW_Q_PARAMS_DEFAULT_
 #endif
 #undef NW_Q_PARAMS
+#undef NW_Q_VALID
 #ifdef NW_Q_SKIP_DEFAULT_
 #  undef NW_Q_SKIP_DEFAULT_
 #endif
