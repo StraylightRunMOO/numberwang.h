@@ -12,6 +12,17 @@ static nw_status exp_rhs(float t, const float *y, size_t n, float *dydt, void *u
     return NW_OK;
 }
 
+static nw_status quad_fg(const float *theta, size_t n, float *f, float *g, void *ud) {
+    (void)ud;
+    if (n != 2 || !theta || !f || !g) {
+        return NW_INVALID_ARGUMENT;
+    }
+    g[0] = theta[0] - 1.0f;
+    g[1] = theta[1] + 2.0f;
+    *f = 0.5f * g[0] * g[0] + 0.5f * g[1] * g[1];
+    return NW_OK;
+}
+
 int main(void) {
     float buf[6] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
     float x[3] = {1.0f, 1.0f, 1.0f};
@@ -124,6 +135,24 @@ int main(void) {
             return 1;
         }
         printf("cg spd x=[%.4f %.4f]\n", (double)xcg[0], (double)xcg[1]);
+    }
+    {
+        float theta[2] = {0.0f, 0.0f};
+        unsigned char storage[1024];
+        nw_workspace ws;
+        nw_optim_gd_cfg_f32 cfg;
+        cfg.lr = 0.2f;
+        cfg.tol = 1e-5f;
+        cfg.max_iter = 80;
+        st = nw_workspace_init(&ws, storage, sizeof(storage), 32);
+        if (st == NW_OK) {
+            st = nw_optim_gd_f32(quad_fg, theta, 2, &cfg, NULL, &ws, NULL);
+        }
+        if (st != NW_OK) {
+            fprintf(stderr, "gd failed: %s\n", nw_status_string(st));
+            return 1;
+        }
+        printf("gd quad theta=[%.4f %.4f]\n", (double)theta[0], (double)theta[1]);
     }
     printf("backend kind=%u caps=0x%x\n", info.kind, info.caps);
     return 0;

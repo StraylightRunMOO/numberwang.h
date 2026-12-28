@@ -15,3 +15,5 @@ P6 integration lives in `include/numberwang/ode.h` (`nw_ode_rk4_f32`,
 P7 matrix functions live in `include/numberwang/funm.h` (`nw_expm_f32`,
 `nw_expm_c64`, ...) and Krylov in `include/numberwang/krylov.h`
 (`nw_cg_f64`, `nw_gmres_mat_f32`, `nw_expmv_f64`, ...).
+P8 optimization lives in `include/numberwang/optim.h` (`nw_optim_gd_f32`,
+`nw_optim_lbfgs_f64`, `nw_optim_lm_f32`, ...).

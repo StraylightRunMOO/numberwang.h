@@ -12,6 +12,7 @@ add_executable(numberwang_test
     test_ode.c
     test_funm.c
     test_krylov.c
+    test_optim.c
 )
 target_link_libraries(numberwang_test PRIVATE numberwang_internal)
 add_test(NAME numberwang_unit COMMAND numberwang_test)
@@ -47,6 +48,10 @@ add_test(NAME numberwang_funm_only COMMAND numberwang_funm_only)
 add_executable(numberwang_krylov_only test_krylov_only.c)
 target_link_libraries(numberwang_krylov_only PRIVATE numberwang_internal)
 add_test(NAME numberwang_krylov_only COMMAND numberwang_krylov_only)
+
+add_executable(numberwang_optim_only test_optim_only.c)
+target_link_libraries(numberwang_optim_only PRIVATE numberwang_internal)
+add_test(NAME numberwang_optim_only COMMAND numberwang_optim_only)
 
 add_executable(numberwang_number_abi test_number_abi.c)
 target_link_libraries(numberwang_number_abi PRIVATE numberwang_internal)

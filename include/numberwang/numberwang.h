@@ -30,10 +30,11 @@
 #include "ode.h"
 #include "funm.h"
 #include "krylov.h"
+#include "optim.h"
 
 #if defined(NW_IMPLEMENTATION) && !defined(NW_IMPLEMENTED)
 #define NW_IMPLEMENTED
-/* Out-of-line kernels are reserved for later phases. P0–P7 is header-only. */
+/* Out-of-line kernels are reserved for later phases. P0–P8 is header-only. */
 #endif
 
 #endif /* NUMBERWANG_H */

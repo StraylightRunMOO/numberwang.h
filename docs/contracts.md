@@ -1,4 +1,4 @@
-# Numberwang contracts (P0–P7)
+# Numberwang contracts (P0–P8)
 
 Normative for implementation. Public APIs document purpose, shape, precision,
 ownership, lifetime, alignment, aliasing, errors, thread safety, and
@@ -266,3 +266,26 @@ Hessenberg. Dense wrappers `nw_cg_mat_*`, `nw_gmres_mat_*`,
 `NW_NOT_POSITIVE_DEFINITE`, `NW_NONFINITE`, `NW_NO_CONVERGENCE`,
 `NW_NUMERICAL_BREAKDOWN`, `NW_CALLBACK_FAILED`. Never success-on-failure
 (R11).
+
+## Optimization (P8)
+
+Gradient descent, two-loop L-BFGS with Armijo backtracking, and
+Levenberg–Marquardt in `optim.h`, `f32` and `f64`. Conventions are D015.
+
+Loss/gradient is `nw_optim_fg_*`. Residual is `nw_optim_residual_*`;
+Jacobian is `nw_optim_jacobian_*` (row-major `m × n`,
+`J[i*n + j] = ∂r_i/∂θ_j`). Callbacks return `nw_status`. There is no
+max-dimension cap and no hidden allocation (R07).
+
+`n == 0` (and LM `m == 0`) is a successful no-op. Each accepted step
+commits a finite `theta`; rejected line-search or damping trials do not.
+Iteration cap or a fully failed line search is `NW_NO_CONVERGENCE` and
+leaves the last accepted iterate. A non-descent L-BFGS direction is
+`NW_NUMERICAL_BREAKDOWN`. LM factors `(JᵀJ + λI)` by Cholesky; repeated
+failure after raising `λ` is `NW_NOT_POSITIVE_DEFINITE` or
+`NW_NO_CONVERGENCE`.
+
+**Statuses used.** `NW_INVALID_ARGUMENT`, `NW_OVERFLOW`,
+`NW_INSUFFICIENT_WORKSPACE`, `NW_NOT_POSITIVE_DEFINITE`, `NW_NONFINITE`,
+`NW_NO_CONVERGENCE`, `NW_NUMERICAL_BREAKDOWN`, `NW_CALLBACK_FAILED`.
+Never success-on-failure (R11).

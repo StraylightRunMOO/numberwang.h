@@ -2,7 +2,8 @@
  * numberwang - backend.h
  * Versioned backend capability contract. Scalar reference BLAS (P2),
  * dense factorizations (P3), geometry (P4), differentiation (P5),
- * ODE integration (P6), and matrix functions / Krylov (P7).
+ * ODE integration (P6), matrix functions / Krylov (P7), and
+ * optimization (P8).
  * https://github.com/StraylightRunMOO/numberwang.h
  *
  * License: MIT
@@ -36,7 +37,8 @@ enum {
     NW_CAP_AD = 1u << 9,
     NW_CAP_ODE = 1u << 10,
     NW_CAP_FUNM = 1u << 11,
-    NW_CAP_KRYLOV = 1u << 12
+    NW_CAP_KRYLOV = 1u << 12,
+    NW_CAP_OPTIM = 1u << 13
 };
 
 typedef struct {
@@ -50,7 +52,7 @@ NW_INLINE uint32_t nw_backend_scalar_caps(void) {
     return NW_CAP_F32 | NW_CAP_F64 | NW_CAP_C32 | NW_CAP_C64 |
            NW_CAP_BLAS1 | NW_CAP_BLAS2 | NW_CAP_BLAS3 | NW_CAP_FACTOR |
            NW_CAP_GEOM | NW_CAP_AD | NW_CAP_ODE |
-           NW_CAP_FUNM | NW_CAP_KRYLOV;
+           NW_CAP_FUNM | NW_CAP_KRYLOV | NW_CAP_OPTIM;
 }
 
 NW_INLINE nw_backend_info nw_backend_scalar_info(void) {

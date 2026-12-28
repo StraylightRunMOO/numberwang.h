@@ -139,7 +139,10 @@ Schur-Parlett stay later.
 
 ## Optimization — rewrite (P8)
 
-`optim_gd`, `optim_lbfgs`, `optim_lm`. Hidden malloc R07.
+P8 in `optim.h`: `nw_optim_gd_*`, `nw_optim_lbfgs_*`, `nw_optim_lm_*`,
+plus `nw_*_work_*` queries. `f32`/`f64`. Caller workspace, no dim cap
+(R07). mathbits `optim_gd` / `optim_lbfgs` hid malloc and returned 1
+on the iteration cap; `optim_lm` was a stub. D015.
 
 ## NN — retain-experimental / relocate
 
@@ -161,5 +164,6 @@ not kernels. GGML job dropped from CI.
 All of the above is original to this repository at the pinned tag. Lagrange
 math/transform/SIMD/AD/ODE extraction is P4/P5/P6/P10. P4 geometry and
 P5 dual/hyper-dual/Jacobian/Hessian and P6 generic ODE / STM RK4 and
-P7 expm / CG / GMRES / expmv are in tree. CR3BP and Taylor jets stay
-in Lagrange. Do not import code with uncertain licensing.
+P7 expm / CG / GMRES / expmv and P8 GD / L-BFGS / LM are in tree.
+CR3BP and Taylor jets stay in Lagrange. Do not import code with
+uncertain licensing.

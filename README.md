@@ -38,7 +38,7 @@ include/numberwang/
   core.h         checked size arithmetic, nw_c32/c64
   view.h         const/mutable vec/mat views
   workspace.h    caller-owned bump arena
-  backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov)
+  backend.h      capability bits (BLAS, factor, geom, AD, ODE, funm, Krylov, optim)
   scalar.h       scalar helpers, c32/c64 arithmetic
   blas.h         strided BLAS 1/2/3 (scalar reference)
   linalg.h       dense factorizations (chol, LU, QR, lstsq, SVD)
@@ -47,6 +47,7 @@ include/numberwang/
   ode.h          Euler, RK2, RK4, Verlet, dual-lifted STM
   funm.h         dense matrix exponential (scaling-and-squaring Padé)
   krylov.h       CG, restarted GMRES, Krylov expmv
+  optim.h        GD, L-BFGS, Levenberg–Marquardt
   number_abi.h   frozen Straylight storage ABI v1 (mb_*)
 ```
 
@@ -78,9 +79,8 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 
 ## Status
 
-P0 contracts through P7 matrix functions / Krylov are in tree.
-Optimization and backends come after those gates. See
-[docs/roadmap.md](docs/roadmap.md).
+P0 contracts through P8 optimization are in tree. Backends come after
+those gates. See [docs/roadmap.md](docs/roadmap.md).
 
 Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
 this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.

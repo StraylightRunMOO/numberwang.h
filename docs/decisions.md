@@ -129,3 +129,27 @@ cap is `NW_NO_CONVERGENCE`. CG reports `NW_NOT_POSITIVE_DEFINITE` when
 small, otherwise `NW_NUMERICAL_BREAKDOWN`. Dense `gemv` wrappers exist
 for tests and small systems. `logm` / `sqrtm` / Schur-Parlett wait on
 eigen (later).
+
+## D015 — Optimization
+
+Gradient descent, L-BFGS, and Levenberg–Marquardt take explicit
+callbacks that return `nw_status`. Caller workspace only; no dimension
+cap (R07). `n == 0` is a no-op.
+
+Each accepted step commits a finite `theta`. Rejected trials leave
+`theta` unchanged. Iteration cap or a failed Armijo search is
+`NW_NO_CONVERGENCE` and keeps the last accepted iterate. Nonfinite
+loss, residual, gradient, or Jacobian is `NW_NONFINITE`.
+
+L-BFGS is the two-loop recursion with Armijo backtracking (`c1` in
+`(0, 1)`). Curvature `sᵀy <= 0` stores `ρ = 0` (the pair is skipped).
+A search direction with `gᵀr <= 0` is `NW_NUMERICAL_BREAKDOWN`.
+
+LM solves `(JᵀJ + λI) δ = −Jᵀr` by dense Cholesky, not normal-equation
+QR (the Jacobian is already the residual derivative). `λ` rises on a
+rejected step or a non-PD factor and falls on an accepted decrease of
+`||r||`. Jacobian layout matches P5: row-major `m × n`.
+
+mathbits `optim_gd` / `optim_lbfgs` hid malloc and returned success on
+the iteration cap; `optim_lm` was a stub that returned 0. Those are
+gone.
