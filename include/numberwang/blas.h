@@ -18,12 +18,17 @@
  *
  * Real symmetric and complex Hermitian kernels are distinct. Unspecified
  * triangles are never read. Packed triangular storage is not in this header.
+ *
+ * Packing scratch (D020): nw_pack_mat_* / nw_pack_vec_* / nw_gemm_packed_*
+ * copy strided views into caller-owned workspace so CBLAS/ISA can run.
+ * Existing nw_gemm_* does not take a workspace and does not pack.
  */
 
 #ifndef NUMBERWANG_BLAS_H
 #define NUMBERWANG_BLAS_H
 
 #include "view.h"
+#include "workspace.h"
 #include "scalar.h"
 #include "backend.h"
 #include "op.h"

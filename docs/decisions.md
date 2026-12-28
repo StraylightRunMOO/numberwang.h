@@ -180,8 +180,8 @@ ISA (`__ARM_NEON` / `__AVX2__`). Unaligned loads. No overreads.
 FMA is used when `__FMA__` or `__ARM_FEATURE_FMA` is set; results
 match the scalar contract within the documented BLAS tolerances.
 
-AVX-512 and packing scratch stay later P9 slices. SIMD geometry is
-P9F (D019). CUDA is P9D (D017). LAPACK is P9E (D018). The default
+AVX-512 stays later. SIMD geometry is P9F (D019). Packing scratch is
+P9G (D020). CUDA is P9D (D017). LAPACK is P9E (D018). The default
 build stays offline.
 
 ## D017 — CUDA adapter (P9D)
@@ -213,8 +213,9 @@ First slice: real f32/f64 `axpy`, `scal`, `gemv`, `gemm` on
 BLAS-contiguous layouts (col-major `rs==1` or row-major `cs==1`).
 Row-major gemm uses the A/B swap. Mixed layouts are
 `NW_UNSUPPORTED`. cuSOLVER Cholesky is col-major only; row-major
-Cholesky is `NW_UNSUPPORTED` with no silent pack. Complex, batched
-factorizations, and packing scratch stay later.
+Cholesky is `NW_UNSUPPORTED` with no silent pack. Host packing
+scratch is P9G (D020) and is never applied silently on CUDA.
+Complex, batched factorizations, and CUDA packing stay later.
 
 Dimensions must fit in `int`. `n==0` is a no-op. Workspace for
 `potrf` is caller-owned device memory queried by
@@ -273,3 +274,30 @@ Rotate is the Hamilton sandwich `q ⊗ [v,0] ⊗ q*` (same as scalar,
 including non-unit q). FMA follows `NW_HAS_FMA`. Results match the
 scalar formulae within a few ulps. AVX-512 geometry and AoS batch
 kernels stay later.
+
+## D020 — packing scratch (P9G)
+
+CBLAS and ISA kernels require BLAS-contiguous layout (row-major
+`cs==1` with `rs>=cols`, or col-major `rs==1` with `cs>=rows`).
+Public `nw_gemm_*` does not take a workspace and does not pack:
+strided views stay on the scalar loops. Callers who want a packed
+fast path use additive APIs and a caller-owned `nw_workspace`.
+
+`nw_pack_mat_*` copies into tight BLAS-contiguous storage of the
+requested layout (`colmajor != 0` → `rs=1`, `cs=rows`; else
+`cs=1`, `rs=cols`). If the source is already contiguous in that
+layout, `out` aliases `src` and no workspace is consumed. Empty
+views pack to empty. `ws == NULL` is `NW_INSUFFICIENT_WORKSPACE`
+only when a copy is required. `nw_pack_vec_*` is the unit-stride
+vector analogue; `nw_unpack_vec_*` is `nw_copy_*`. Matrix unpack
+is `nw_mat_copy_*`.
+
+`nw_gemm_packed_*` packs the original A/B/C (same `trans` is passed
+through; the transposed logical matrix is not materialized), then
+calls `nw_gemm_*` on the packed views. Layout prefers C if C is
+already contiguous, else A, else B, else col-major, so C is packed
+only when it is not already BLAS-contiguous in the chosen layout.
+Packed C is copied back. Workspace is marked and rewound. `ws ==
+NULL` with no packing needed is a plain `nw_gemm_*`. No VLA,
+`alloca`, or thread-local buffer. CUDA row-major Cholesky stays
+`NW_UNSUPPORTED` (D017).

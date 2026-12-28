@@ -640,6 +640,309 @@ static int test_unit_diag(void) {
     return 0;
 }
 
+static int test_pack_mat_vec(void) {
+    float src[32];
+    float dst[32];
+    float vsrc[16];
+    float vdst[16];
+    unsigned char storage[1024] NW_ALIGNED(32);
+    nw_workspace ws;
+    nw_workspace_need need;
+    nw_mat_f32 a, packed, unpacked;
+    nw_vec_f32 vx, vp, vy;
+    nw_cvec_f32 cx;
+    size_t i;
+    size_t j;
+
+    for (i = 0; i < 32; ++i) {
+        src[i] = (float)i;
+        dst[i] = -1.0f;
+    }
+    /* rs=3, cs=7: neither unit inner stride. 2x3 needs offset 1*3+2*7=17. */
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&a, src, 32, 0, 2, 3, 3, 7), NW_OK);
+    ASSERT(!nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(a), 1));
+    ASSERT(!nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(a), 0));
+
+    ASSERT_EQ_STATUS(nw_pack_mat_work_f32(2, 3, &need), NW_OK);
+    ASSERT(need.bytes >= 2 * 3 * sizeof(float));
+    ASSERT_EQ_STATUS(nw_workspace_init(&ws, storage, sizeof(storage), 32), NW_OK);
+    ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(a), 1, &ws, &packed), NW_OK);
+    ASSERT(packed.rs == 1);
+    ASSERT((size_t)packed.cs >= packed.rows);
+    ASSERT(nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(packed), 1));
+    for (i = 0; i < 2; ++i) {
+        for (j = 0; j < 3; ++j) {
+            ASSERT_NEAR(nw_mat_f32_get(&packed, i, j), nw_mat_f32_get(&a, i, j), 0);
+        }
+    }
+
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&unpacked, dst, 32, 0, 2, 3, 4, 1), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_copy_f32(nw_mat_f32_as_const(packed), unpacked), NW_OK);
+    for (i = 0; i < 2; ++i) {
+        for (j = 0; j < 3; ++j) {
+            ASSERT_NEAR(nw_mat_f32_get(&unpacked, i, j), nw_mat_f32_get(&a, i, j), 0);
+        }
+    }
+
+    /* Already col-major: alias, ws NULL is OK. */
+    {
+        float tight[6] = {1, 2, 3, 4, 5, 6};
+        nw_mat_f32 col, alias;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_colmajor(&col, tight, 3, 2), NW_OK);
+        ASSERT(nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(col), 1));
+        ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(col), 1, NULL, &alias), NW_OK);
+        ASSERT(alias.data == col.data);
+        ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(a), 1, NULL, &alias),
+                         NW_INSUFFICIENT_WORKSPACE);
+    }
+
+    /* Empty. */
+    {
+        nw_mat_f32 empty, pe;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&empty, NULL, 4, 0), NW_OK);
+        ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(empty), 1, NULL, &pe), NW_OK);
+        ASSERT(pe.rows == 4);
+        ASSERT(pe.cols == 0);
+        ASSERT_EQ_STATUS(nw_pack_mat_work_f32(0, 5, &need), NW_OK);
+        ASSERT(need.bytes == 0);
+    }
+
+    for (i = 0; i < 16; ++i) {
+        vsrc[i] = (float)(i + 1);
+        vdst[i] = 0.0f;
+    }
+    ASSERT_EQ_STATUS(nw_vec_f32_make(&vx, vsrc, 16, 0, 4, 3), NW_OK);
+    nw_workspace_reset(&ws);
+    ASSERT_EQ_STATUS(nw_pack_vec_f32(nw_vec_f32_as_const(vx), &ws, &vp), NW_OK);
+    ASSERT(vp.stride == 1);
+    ASSERT(vp.n == 4);
+    ASSERT_NEAR(vp.data[0], 1.0f, 0);
+    ASSERT_NEAR(vp.data[3], 10.0f, 0);
+    ASSERT_EQ_STATUS(nw_vec_f32_make(&vy, vdst, 16, 0, 4, 2), NW_OK);
+    cx = nw_vec_f32_as_const(vp);
+    ASSERT_EQ_STATUS(nw_unpack_vec_f32(cx, vy), NW_OK);
+    ASSERT_NEAR(vdst[0], 1.0f, 0);
+    ASSERT_NEAR(vdst[6], 10.0f, 0);
+
+    ASSERT_EQ_STATUS(nw_pack_vec_f32(nw_vec_f32_as_const(vx), NULL, &vp),
+                     NW_INSUFFICIENT_WORKSPACE);
+    {
+        nw_vec_f32 unit, alias;
+        ASSERT_EQ_STATUS(nw_vec_f32_from_span(&unit, vsrc, 4), NW_OK);
+        ASSERT_EQ_STATUS(nw_pack_vec_f32(nw_vec_f32_as_const(unit), NULL, &alias), NW_OK);
+        ASSERT(alias.data == unit.data);
+    }
+    return 0;
+}
+
+static int test_gemm_packed(void) {
+    float A[64];
+    float B[64];
+    float C[64];
+    float Cref[64];
+    unsigned char storage[4096] NW_ALIGNED(32);
+    nw_workspace ws;
+    nw_workspace_need need;
+    nw_mat_f32 a, b, c, cref;
+    size_t i;
+    size_t j;
+
+    for (i = 0; i < 64; ++i) {
+        A[i] = rng_f32();
+        B[i] = rng_f32();
+        C[i] = rng_f32();
+        Cref[i] = C[i];
+    }
+    /* 3x4 and 4x2, both with rs!=1 and cs!=1. */
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&a, A, 64, 0, 3, 4, 2, 9), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&b, B, 64, 0, 4, 2, 3, 11), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&c, C, 64, 0, 3, 2, 5, 8), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&cref, Cref, 64, 0, 3, 2, 5, 8), NW_OK);
+    ASSERT(!nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(a), 1));
+    ASSERT(!nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(a), 0));
+
+    ASSERT_EQ_STATUS(nw_gemm_packed_work_f32(nw_mat_f32_as_const(a),
+                                            nw_mat_f32_as_const(b), c, &need), NW_OK);
+    ASSERT(need.bytes > 0);
+
+    ASSERT_EQ_STATUS(nw_workspace_init(&ws, storage, sizeof(storage), 32), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.25f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 0.5f, cref), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 1.25f,
+                                        nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                        0.5f, c, &ws), NW_OK);
+    for (i = 0; i < 3; ++i) {
+        for (j = 0; j < 2; ++j) {
+            if (!near_f32(nw_mat_f32_get(&c, i, j), nw_mat_f32_get(&cref, i, j),
+                          nw_mat_f32_get(&cref, i, j))) {
+                printf("FAIL packed gemm %zu %zu\n", i, j);
+                return 1;
+            }
+        }
+    }
+
+    /* ws NULL when packing is required. */
+    ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                        nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                        0.0f, c, NULL),
+                     NW_INSUFFICIENT_WORKSPACE);
+
+    /* Tiny workspace. */
+    {
+        unsigned char tiny[8];
+        nw_workspace small;
+        ASSERT_EQ_STATUS(nw_workspace_init(&small, tiny, sizeof(tiny), 8), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                            nw_mat_f32_as_const(a),
+                                            nw_mat_f32_as_const(b),
+                                            0.0f, c, &small),
+                         NW_INSUFFICIENT_WORKSPACE);
+    }
+
+    /* Already contiguous: ws NULL is OK and work is 0. */
+    {
+        float Ac[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        float Bc[8] = {1, 0, 0, 1, 1, 1, 0, 1};
+        float Cc[8];
+        float Cd[8];
+        nw_mat_f32 am, bm, cm, dm;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&am, Ac, 3, 4), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&bm, Bc, 4, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&cm, Cc, 3, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&dm, Cd, 3, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_packed_work_f32(nw_mat_f32_as_const(am),
+                                                nw_mat_f32_as_const(bm), cm, &need),
+                         NW_OK);
+        ASSERT(need.bytes == 0);
+        ASSERT_EQ_STATUS(nw_gemm_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                     nw_mat_f32_as_const(am), nw_mat_f32_as_const(bm),
+                                     0.0f, dm), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                            nw_mat_f32_as_const(am),
+                                            nw_mat_f32_as_const(bm),
+                                            0.0f, cm, NULL), NW_OK);
+        for (i = 0; i < 6; ++i) {
+            ASSERT_NEAR(Cc[i], Cd[i], 1e-5f);
+        }
+    }
+
+    /* Transpose on strided A. */
+    for (i = 0; i < 64; ++i) {
+        C[i] = rng_f32();
+        Cref[i] = C[i];
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&a, A, 64, 0, 4, 3, 2, 9), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&b, B, 64, 0, 4, 2, 3, 11), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&c, C, 64, 0, 3, 2, 5, 8), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&cref, Cref, 64, 0, 3, 2, 5, 8), NW_OK);
+    nw_workspace_reset(&ws);
+    ASSERT_EQ_STATUS(nw_gemm_f32(NW_TRANS, NW_NO_TRANS, -0.75f,
+                                 nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                 0.0f, cref), NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_TRANS, NW_NO_TRANS, -0.75f,
+                                        nw_mat_f32_as_const(a), nw_mat_f32_as_const(b),
+                                        0.0f, c, &ws), NW_OK);
+    for (i = 0; i < 3; ++i) {
+        for (j = 0; j < 2; ++j) {
+            if (!near_f32(nw_mat_f32_get(&c, i, j), nw_mat_f32_get(&cref, i, j),
+                          nw_mat_f32_get(&cref, i, j))) {
+                printf("FAIL packed gemm trans %zu %zu\n", i, j);
+                return 1;
+            }
+        }
+    }
+
+    /* Empty C. */
+    {
+        nw_mat_f32 ae, be, ce;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&ae, NULL, 0, 4), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&be, B, 4, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&ce, NULL, 0, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 1.0f,
+                                            nw_mat_f32_as_const(ae),
+                                            nw_mat_f32_as_const(be),
+                                            0.0f, ce, NULL), NW_OK);
+    }
+
+    /* f64 strided. */
+    {
+        double Ad[64];
+        double Bd[64];
+        double Cd[64];
+        double Cdr[64];
+        nw_mat_f64 ad, bd, cd, cdr;
+        unsigned char st64[4096] NW_ALIGNED(32);
+        nw_workspace w64;
+        for (i = 0; i < 64; ++i) {
+            Ad[i] = rng_f64();
+            Bd[i] = rng_f64();
+            Cd[i] = rng_f64();
+            Cdr[i] = Cd[i];
+        }
+        ASSERT_EQ_STATUS(nw_mat_f64_make(&ad, Ad, 64, 0, 2, 3, 2, 7), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f64_make(&bd, Bd, 64, 0, 3, 2, 2, 8), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f64_make(&cd, Cd, 64, 0, 2, 2, 3, 5), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_f64_make(&cdr, Cdr, 64, 0, 2, 2, 3, 5), NW_OK);
+        ASSERT_EQ_STATUS(nw_workspace_init(&w64, st64, sizeof(st64), 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_f64(NW_NO_TRANS, NW_NO_TRANS, 2.0,
+                                     nw_mat_f64_as_const(ad), nw_mat_f64_as_const(bd),
+                                     1.0, cdr), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_packed_f64(NW_NO_TRANS, NW_NO_TRANS, 2.0,
+                                            nw_mat_f64_as_const(ad),
+                                            nw_mat_f64_as_const(bd),
+                                            1.0, cd, &w64), NW_OK);
+        for (i = 0; i < 2; ++i) {
+            for (j = 0; j < 2; ++j) {
+                if (!near_f64(nw_mat_f64_get(&cd, i, j), nw_mat_f64_get(&cdr, i, j),
+                              nw_mat_f64_get(&cdr, i, j))) {
+                    printf("FAIL packed gemm f64\n");
+                    return 1;
+                }
+            }
+        }
+    }
+
+    /* c32 strided. */
+    {
+        nw_c32 Ac[32];
+        nw_c32 Bc[32];
+        nw_c32 Cc[32];
+        nw_c32 Cr[32];
+        nw_mat_c32 am, bm, cm, rm;
+        unsigned char stc[2048] NW_ALIGNED(32);
+        nw_workspace wc;
+        for (i = 0; i < 32; ++i) {
+            Ac[i] = nw_c32_make(rng_f32(), rng_f32());
+            Bc[i] = nw_c32_make(rng_f32(), rng_f32());
+            Cc[i] = nw_c32_make(rng_f32(), rng_f32());
+            Cr[i] = Cc[i];
+        }
+        ASSERT_EQ_STATUS(nw_mat_c32_make(&am, Ac, 32, 0, 2, 2, 2, 5), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_c32_make(&bm, Bc, 32, 0, 2, 2, 2, 5), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_c32_make(&cm, Cc, 32, 0, 2, 2, 3, 6), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_c32_make(&rm, Cr, 32, 0, 2, 2, 3, 6), NW_OK);
+        ASSERT_EQ_STATUS(nw_workspace_init(&wc, stc, sizeof(stc), 32), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_c32(NW_NO_TRANS, NW_NO_TRANS, nw_c32_one(),
+                                     nw_mat_c32_as_const(am), nw_mat_c32_as_const(bm),
+                                     nw_c32_zero(), rm), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemm_packed_c32(NW_NO_TRANS, NW_NO_TRANS, nw_c32_one(),
+                                            nw_mat_c32_as_const(am),
+                                            nw_mat_c32_as_const(bm),
+                                            nw_c32_zero(), cm, &wc), NW_OK);
+        for (i = 0; i < 2; ++i) {
+            for (j = 0; j < 2; ++j) {
+                nw_c32 g = nw_mat_c32_get(&cm, i, j);
+                nw_c32 e = nw_mat_c32_get(&rm, i, j);
+                ASSERT_NEAR(g.re, e.re, 1e-4f);
+                ASSERT_NEAR(g.im, e.im, 1e-4f);
+            }
+        }
+    }
+
+    return 0;
+}
+
 int test_blas(void) {
     if (test_blas1()) return 1;
     if (test_r10_gemv_beta0()) return 1;
@@ -656,6 +959,8 @@ int test_blas(void) {
     if (test_empty_k()) return 1;
     if (test_overlap_reject()) return 1;
     if (test_random_gemm_gemv()) return 1;
+    if (test_pack_mat_vec()) return 1;
+    if (test_gemm_packed()) return 1;
     printf("PASS test_blas\n");
     return 0;
 }

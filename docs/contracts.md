@@ -75,6 +75,8 @@ Optional LAPACKE (D018) dispatches Cholesky only; it ORs
 `NW_CAP_LAPACK` into `nw_backend_active_caps` and does not change
 the BLAS kind. SIMD geometry (D019) uses the same compile-time ISA
 flags as BLAS; vec3 loads never overread the 12-byte struct.
+Packing scratch (D020) is additive: `nw_gemm_packed_*` takes a
+caller `nw_workspace`; `nw_gemm_*` never packs.
 
 ## Thread safety
 
@@ -120,6 +122,12 @@ write `0`.
 `beta==0` does not read the output. `alpha==0` does not read `A`/`x`/`B` for
 the product term. Scalar and ISA kernels do not allocate. Optional CBLAS
 may allocate inside the provider.
+
+Packing (D020): `nw_pack_mat_*` / `nw_pack_vec_*` / `nw_gemm_packed_*`
+use caller workspace. Already-contiguous operands alias and need 0
+extra bytes. `ws == NULL` when a pack is required is
+`NW_INSUFFICIENT_WORKSPACE`. `n==0` is a no-op. Unpack of a matrix
+is `nw_mat_copy_*`.
 
 ## CUDA (P9D)
 

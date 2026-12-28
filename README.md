@@ -85,8 +85,8 @@ target_link_libraries(app PRIVATE numberwang::numberwang)
 ## Status
 
 P0 contracts through P9 ISA / optional CBLAS / optional CUDA / optional
-LAPACK Cholesky / SIMD geometry are in tree. AVX-512 and packing
-scratch stay later. See [docs/roadmap.md](docs/roadmap.md).
+LAPACK Cholesky / SIMD geometry / packing scratch are in tree. AVX-512
+stays later. See [docs/roadmap.md](docs/roadmap.md).
 
 Experimental mathbits modules (NN, samplers, sparse, GGML storage) are not in
 this umbrella. The baseline is tagged `mathbits-0.1.0-experimental`.

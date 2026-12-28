@@ -1186,6 +1186,8 @@ NW_INLINE nw_status NW_PASTE2(nw_trsv_, NW_SFX)(nw_uplo uplo, nw_trans trans, nw
     return NW_PASTE2(nw_trsm_, NW_SFX)(NW_SIDE_LEFT, uplo, trans, diag, NW_ONE, a, b);
 }
 
+#include "pack_gen.h"
+
 #undef NW_VGET
 #undef NW_MGET
 #undef NW_VEC

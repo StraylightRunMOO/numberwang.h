@@ -71,7 +71,11 @@ is `NUMBERWANG_CUDA`; it is not AUTO BLAS. Optional LAPACKE
 P2 rewrite in `blas.h`: `nw_copy_*`, `nw_fill_*`, `nw_scal_*`, `nw_axpy_*`,
 `nw_dot*`/`nw_dotu_*`/`nw_dotc_*`, `nw_nrm2_*`, `nw_gemv_*`, `nw_ger_*`/`nw_gerc_*`,
 `nw_gemm_*`, `nw_symv_*`/`nw_syrk_*`, `nw_hemv_*`/`nw_herk_*`, `nw_trsv_*`,
-`nw_trsm_*`, `nw_mat_copy_*`/`nw_mat_fill_*`. Fixed-size vec2/3/4 kernels remain later.
+`nw_trsm_*`, `nw_mat_copy_*`/`nw_mat_fill_*`. P9G packing (D020):
+`nw_cmat_blas_contiguous_*`, `nw_pack_mat_*`/`nw_pack_mat_work_*`,
+`nw_pack_vec_*`/`nw_pack_vec_work_*`, `nw_unpack_vec_*`,
+`nw_gemm_pack_work_*`, `nw_gemm_packed_work_*`, `nw_gemm_packed_*`.
+Fixed-size vec2/3/4 kernels remain later.
 
 ## Complex arithmetic — rewrite (P2 scalars)
 

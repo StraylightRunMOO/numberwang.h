@@ -27,6 +27,19 @@ int main(void) {
     if (y[0] != 6.0f || y[1] != 15.0f) {
         return 1;
     }
+    {
+        nw_workspace_need need;
+        nw_mat_f32 packed;
+        if (nw_pack_mat_work_f32(2, 3, &need) != NW_OK || need.bytes < 6 * sizeof(float)) {
+            return 1;
+        }
+        if (nw_pack_mat_f32(nw_mat_f32_as_const(a), 0, NULL, &packed) != NW_OK) {
+            return 1;
+        }
+        if (packed.data != a.data) {
+            return 1;
+        }
+    }
     puts("PASS test_blas_only");
     return 0;
 }
