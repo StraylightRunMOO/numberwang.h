@@ -13,17 +13,21 @@
  *   Right / body-frame perturbation: q ⊕ δ = q ⊗ Exp(δ), T ⊕ ξ = T Exp(ξ).
  *   q and -q are the same rotation. so3_log returns the principal vector
  *   with ||ω|| ≤ π (canonical w ≥ 0). Small-angle Exp/Log use series.
+ *   SIMD (D019): NEON/AVX2 vec3 and quat when the compiler already
+ *   defines the ISA. Vec3 loads never overread the 12-byte struct.
  */
 
 #ifndef NUMBERWANG_GEOM_H
 #define NUMBERWANG_GEOM_H
 
 #include "scalar.h"
+#include "detail/isa.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#define NW_GEOM_PREC 32
 #define NW_REAL float
 #define NW_SFX f32
 #define NW_SQRT sqrtf
@@ -36,6 +40,7 @@ extern "C" {
 #define NW_SMALL (1e-4f)
 #include "detail/geom_gen.h"
 
+#define NW_GEOM_PREC 64
 #define NW_REAL double
 #define NW_SFX f64
 #define NW_SQRT sqrt

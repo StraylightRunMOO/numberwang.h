@@ -73,7 +73,8 @@ fallback off a requested CBLAS backend. CUDA is an explicit compiled
 adapter (D017), not AUTO dispatch; query `nw_cuda_backend_info`.
 Optional LAPACKE (D018) dispatches Cholesky only; it ORs
 `NW_CAP_LAPACK` into `nw_backend_active_caps` and does not change
-the BLAS kind.
+the BLAS kind. SIMD geometry (D019) uses the same compile-time ISA
+flags as BLAS; vec3 loads never overread the 12-byte struct.
 
 ## Thread safety
 

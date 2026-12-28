@@ -39,6 +39,8 @@ typedef struct {
     NW_REAL r;
 } NW_SPHERE;
 
+#include "geom_isa_gen.h"
+
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(NW_REAL x, NW_REAL y, NW_REAL z) {
     NW_V3 v;
     v.x = x;
@@ -56,34 +58,62 @@ NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _one))(void) {
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _add))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_add_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(a.x + b.x, a.y + b.y, a.z + b.z);
+#endif
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _sub))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_sub_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(a.x - b.x, a.y - b.y, a.z - b.z);
+#endif
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _neg))(NW_V3 a) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_neg_, NW_SFX)(a);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(-a.x, -a.y, -a.z);
+#endif
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _scale))(NW_V3 a, NW_REAL s) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_scale_, NW_SFX)(a, s);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(a.x * s, a.y * s, a.z * s);
+#endif
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _mul))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_mul_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(a.x * b.x, a.y * b.y, a.z * b.z);
+#endif
 }
 
 NW_INLINE NW_REAL NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _dot))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_dot_, NW_SFX)(a, b);
+#else
     return a.x * b.x + a.y * b.y + a.z * b.z;
+#endif
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _cross))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_cross_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(
         a.y * b.z - a.z * b.y,
         a.z * b.x - a.x * b.z,
         a.x * b.y - a.y * b.x);
+#endif
 }
 
 NW_INLINE NW_REAL NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _norm_sq))(NW_V3 a) {
@@ -121,17 +151,25 @@ NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _lerp))(NW_V3 a, NW_V3 b, 
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _min))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_min_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(
         a.x < b.x ? a.x : b.x,
         a.y < b.y ? a.y : b.y,
         a.z < b.z ? a.z : b.z);
+#endif
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _max))(NW_V3 a, NW_V3 b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_vec3_max_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(
         a.x > b.x ? a.x : b.x,
         a.y > b.y ? a.y : b.y,
         a.z > b.z ? a.z : b.z);
+#endif
 }
 
 NW_INLINE NW_QUAT NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _new))(NW_REAL x, NW_REAL y, NW_REAL z, NW_REAL w) {
@@ -152,23 +190,39 @@ NW_INLINE int NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _isfinite))(NW_QUAT q) {
 }
 
 NW_INLINE NW_QUAT NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _mul))(NW_QUAT a, NW_QUAT b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_quat_mul_, NW_SFX)(a, b);
+#else
     return NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _new))(
         a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
         a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
         a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
         a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z);
+#endif
 }
 
 NW_INLINE NW_QUAT NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _conj))(NW_QUAT q) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_quat_conj_, NW_SFX)(q);
+#else
     return NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _new))(-q.x, -q.y, -q.z, q.w);
+#endif
 }
 
 NW_INLINE NW_QUAT NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _neg))(NW_QUAT q) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_quat_neg_, NW_SFX)(q);
+#else
     return NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _new))(-q.x, -q.y, -q.z, -q.w);
+#endif
 }
 
 NW_INLINE NW_REAL NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _dot))(NW_QUAT a, NW_QUAT b) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_quat_dot_, NW_SFX)(a, b);
+#else
     return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+#endif
 }
 
 NW_INLINE NW_REAL NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _norm_sq))(NW_QUAT q) {
@@ -220,11 +274,15 @@ NW_INLINE nw_status NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _inv))(NW_QUAT q, NW_Q
 }
 
 NW_INLINE NW_V3 NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _rotate))(NW_QUAT q, NW_V3 v) {
+#ifdef NW_GEOM_ISA
+    return NW_PASTE2(nw_geom_isa_quat_rotate_, NW_SFX)(q, v);
+#else
     NW_QUAT p = NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _new))(v.x, v.y, v.z, (NW_REAL)0);
     NW_QUAT r = NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _mul))(
         NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _mul))(q, p),
         NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _conj))(q));
     return NW_PASTE2(nw_vec3_, NW_PASTE2(NW_SFX, _new))(r.x, r.y, r.z);
+#endif
 }
 
 NW_INLINE nw_status NW_PASTE2(nw_quat_, NW_PASTE2(NW_SFX, _from_axis_angle))(NW_V3 axis, NW_REAL angle,
@@ -593,3 +651,21 @@ NW_INLINE int NW_PASTE2(nw_sphere_, NW_PASTE2(NW_SFX, _intersects))(NW_SPHERE a,
 #undef NW_FABS
 #undef NW_EPS
 #undef NW_SMALL
+#ifdef NW_GEOM_ISA
+#  undef NW_GEOM_ISA
+#endif
+#ifdef NW_GEOM_ISA_F64_NEON
+#  undef NW_GEOM_ISA_F64_NEON
+#endif
+#ifdef NW_GEOM_ISA_F64_AVX
+#  undef NW_GEOM_ISA_F64_AVX
+#endif
+#ifdef NW_GEOM_FMA_F32
+#  undef NW_GEOM_FMA_F32
+#endif
+#ifdef NW_GEOM_FMA_F64
+#  undef NW_GEOM_FMA_F64
+#endif
+#ifdef NW_GEOM_PREC
+#  undef NW_GEOM_PREC
+#endif

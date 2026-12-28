@@ -214,9 +214,92 @@ static int test_f64_parity(void) {
     return 0;
 }
 
+static nw_quat_f32 quat_mul_ref_f32(nw_quat_f32 a, nw_quat_f32 b) {
+    nw_quat_f32 r;
+    r.x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+    r.y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+    r.z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+    r.w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+    return r;
+}
+
+static nw_vec3_f32 vec3_cross_ref_f32(nw_vec3_f32 a, nw_vec3_f32 b) {
+    nw_vec3_f32 c;
+    c.x = a.y * b.z - a.z * b.y;
+    c.y = a.z * b.x - a.x * b.z;
+    c.z = a.x * b.y - a.y * b.x;
+    return c;
+}
+
+static int test_geom_isa(void) {
+    nw_quat_f32 qa, qb, qm, qr;
+    nw_vec3_f32 a, b, c, cref, r, rref;
+    nw_quat_f64 qda, qdb, qdm;
+    nw_vec3_f32 lone;
+    nw_vec3_f64 ld;
+    size_t i;
+
+    qa = nw_quat_f32_new(0.1f, -0.2f, 0.3f, 0.9f);
+    qb = nw_quat_f32_new(-0.4f, 0.5f, -0.1f, 0.7f);
+    qm = nw_quat_f32_mul(qa, qb);
+    qr = quat_mul_ref_f32(qa, qb);
+    ASSERT(quat_near_f32(qm, qr, 1e-6f));
+    ASSERT(quat_near_f32(nw_quat_f32_conj(qa),
+                         nw_quat_f32_new(-qa.x, -qa.y, -qa.z, qa.w), 0.0f));
+    ASSERT_NEAR(nw_quat_f32_dot(qa, qb),
+                qa.x * qb.x + qa.y * qb.y + qa.z * qb.z + qa.w * qb.w, 1e-6);
+
+    a = nw_vec3_f32_new(1.0f, -2.0f, 3.0f);
+    b = nw_vec3_f32_new(4.0f, 0.5f, -1.0f);
+    c = nw_vec3_f32_cross(a, b);
+    cref = vec3_cross_ref_f32(a, b);
+    ASSERT(vec3_near_f32(c, cref, 1e-6f));
+    ASSERT_NEAR(nw_vec3_f32_dot(a, b), 1.0f * 4.0f + (-2.0f) * 0.5f + 3.0f * (-1.0f), 1e-6);
+    ASSERT(vec3_near_f32(nw_vec3_f32_add(a, b), nw_vec3_f32_new(5.0f, -1.5f, 2.0f), 1e-6f));
+    ASSERT(vec3_near_f32(nw_vec3_f32_min(a, b), nw_vec3_f32_new(1.0f, -2.0f, -1.0f), 0.0f));
+    ASSERT(vec3_near_f32(nw_vec3_f32_max(a, b), nw_vec3_f32_new(4.0f, 0.5f, 3.0f), 0.0f));
+
+    r = nw_quat_f32_rotate(qa, a);
+    {
+        nw_quat_f32 p = nw_quat_f32_new(a.x, a.y, a.z, 0.0f);
+        nw_quat_f32 sandwich = quat_mul_ref_f32(quat_mul_ref_f32(qa, p),
+                                                nw_quat_f32_new(-qa.x, -qa.y, -qa.z, qa.w));
+        rref = nw_vec3_f32_new(sandwich.x, sandwich.y, sandwich.z);
+    }
+    ASSERT(vec3_near_f32(r, rref, 1e-5f));
+
+    /* Last element of a 1-wide allocation: SIMD must not overread xyz. */
+    lone = nw_vec3_f32_new(2.0f, 3.0f, 4.0f);
+    c = nw_vec3_f32_cross(lone, a);
+    cref = vec3_cross_ref_f32(lone, a);
+    ASSERT(vec3_near_f32(c, cref, 1e-6f));
+    ASSERT_NEAR(nw_vec3_f32_dot(lone, lone), 4.0f + 9.0f + 16.0f, 1e-6);
+
+    qda = nw_quat_f64_new(0.1, -0.2, 0.3, 0.9);
+    qdb = nw_quat_f64_new(-0.4, 0.5, -0.1, 0.7);
+    qdm = nw_quat_f64_mul(qda, qdb);
+    ASSERT_NEAR(qdm.x, qda.w * qdb.x + qda.x * qdb.w + qda.y * qdb.z - qda.z * qdb.y, 1e-12);
+    ASSERT_NEAR(qdm.w, qda.w * qdb.w - qda.x * qdb.x - qda.y * qdb.y - qda.z * qdb.z, 1e-12);
+    ld = nw_vec3_f64_new(1.0, -2.0, 3.0);
+    ASSERT_NEAR(nw_vec3_f64_dot(ld, nw_vec3_f64_new(4.0, 0.5, -1.0)), 0.0, 1e-12);
+
+    for (i = 0; i < 8; ++i) {
+        nw_quat_f32 qn;
+        qa.x = (float)((int)i - 3) * 0.1f;
+        qa.y = (float)((int)i - 1) * -0.2f;
+        qa.z = (float)i * 0.05f;
+        qa.w = 1.0f;
+        ASSERT_EQ_STATUS(nw_quat_f32_normalize(qa, &qn), NW_OK);
+        r = nw_quat_f32_rotate(qn, a);
+        ASSERT(isfinite(r.x) && isfinite(r.y) && isfinite(r.z));
+    }
+    return 0;
+}
+
 int test_geom(void) {
     if (test_vec3()) return 1;
     if (test_quat_rotate_and_cover()) return 1;
+    if (test_geom_isa()) return 1;
     if (test_so3_exp_log()) return 1;
     if (test_slerp_and_plus()) return 1;
     if (test_rigid_se3()) return 1;

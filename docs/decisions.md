@@ -180,9 +180,9 @@ ISA (`__ARM_NEON` / `__AVX2__`). Unaligned loads. No overreads.
 FMA is used when `__FMA__` or `__ARM_FEATURE_FMA` is set; results
 match the scalar contract within the documented BLAS tolerances.
 
-AVX-512, SIMD geometry, and packing scratch stay later P9 slices.
-CUDA is P9D (D017). LAPACK is P9E (D018). The default build stays
-offline.
+AVX-512 and packing scratch stay later P9 slices. SIMD geometry is
+P9F (D019). CUDA is P9D (D017). LAPACK is P9E (D018). The default
+build stays offline.
 
 ## D017 — CUDA adapter (P9D)
 
@@ -255,3 +255,21 @@ dedicated mapping. Provider thread counts are never mutated.
 `NW_CAP_LAPACK` is `1u<<17` and is OR-ed into `nw_backend_active_caps`.
 It does not change `nw_backend_active_info.kind` (that names the BLAS
 preference). Offline default is `NUMBERWANG_LAPACK=OFF`.
+
+## D019 — SIMD geometry (P9F)
+
+Scalar C11 in `geom_gen.h` stays the semantic reference (D011). When
+the compiler already defines the ISA (`__ARM_NEON` / `__AVX2__`),
+hot `vec3` and `quat` kernels use NEON or AVX2 (SSE `__m128` for
+binary32 quaternions). There is no extra CMake option and no new
+capability bit; `NW_CAP_ISA` already covers this.
+
+Vec3 is three components. SIMD loads construct a 4-lane register from
+`x,y,z` (lane inserts or `setr`) and never 16-byte-load the 12-byte
+struct. Quaternions are four components; `vld1q` / `_mm_loadu_ps` /
+`_mm256_loadu_pd` of `xyzw` is exact.
+
+Rotate is the Hamilton sandwich `q ⊗ [v,0] ⊗ q*` (same as scalar,
+including non-unit q). FMA follows `NW_HAS_FMA`. Results match the
+scalar formulae within a few ulps. AVX-512 geometry and AoS batch
+kernels stay later.
