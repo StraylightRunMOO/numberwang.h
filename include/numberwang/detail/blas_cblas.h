@@ -38,7 +38,8 @@
 #endif
 #ifndef NW_CBLAS_GEMM_SKINNY
 /* AUTO only: skip CBLAS when min(m,n) is below the 4-row ISA tile
- * (decode 1×K×N, n=1 GEMV). Strict CBLAS still takes these shapes. */
+ * AND an ISA kernel would accept the call (D028). Strict CBLAS still
+ * takes these shapes. Complex / no-ISA / non-ISA layouts keep CBLAS. */
 #  define NW_CBLAS_GEMM_SKINNY 4u
 #endif
 

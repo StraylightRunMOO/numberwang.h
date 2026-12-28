@@ -29,7 +29,7 @@ int main(void) {
     }
     {
         nw_workspace_need need;
-        nw_mat_f32 packed;
+        nw_cmat_f32 packed;
         if (nw_pack_mat_work_f32(2, 3, &need) != NW_OK || need.bytes < 6 * sizeof(float)) {
             return 1;
         }

@@ -1,9 +1,11 @@
 /*
  * Included from blas_gen.h. Caller-owned pack/unpack into BLAS-contiguous
- * storage (D020). No hidden allocation. Existing nw_gemm_* is unchanged.
+ * storage (D020/D027/D028). No hidden allocation. Existing nw_gemm_* is
+ * unchanged.
  *
- * Pack the original views; keep trans. If a view is already BLAS-contiguous
- * in the requested layout, out aliases src and no workspace is consumed.
+ * Pack the original views; keep trans. A const source yields a const view
+ * (borrow if already BLAS-contiguous, else copy). Packed GEMV/GEMM honor
+ * alpha==0 / beta==0 before touching A/x/B or reading C/y.
  */
 
 NW_INLINE int NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(NW_CMAT a, int colmajor) {
@@ -101,13 +103,43 @@ NW_INLINE nw_status NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(NW_SCALAR *p, size_
     return NW_PASTE2(NW_MAT, _from_rowmajor)(out, p, rows, cols);
 }
 
-NW_INLINE nw_status NW_PASTE2(nw_pack_mat_, NW_SFX)(NW_CMAT src, int colmajor,
-                                                    nw_workspace *ws, NW_MAT *out) {
+NW_INLINE nw_status NW_PASTE2(nw_pack_cmat_from_buf_, NW_SFX)(const NW_SCALAR *p, size_t rows,
+                                                             size_t cols, int colmajor,
+                                                             NW_CMAT *out) {
+    if (colmajor) {
+        return NW_PASTE2(NW_CMAT, _from_colmajor)(out, p, rows, cols);
+    }
+    return NW_PASTE2(NW_CMAT, _from_rowmajor)(out, p, rows, cols);
+}
+
+/* Alias src if it is already BLAS-contiguous. Never writes. */
+NW_INLINE nw_status NW_PASTE2(nw_cmat_borrow_packed_, NW_SFX)(NW_CMAT src, int colmajor,
+                                                             NW_CMAT *out) {
     nw_status st;
-    size_t n;
-    size_t bytes;
-    size_t mark;
-    void *p;
+    if (!out) {
+        return NW_INVALID_ARGUMENT;
+    }
+    st = NW_PASTE2(nw_cmat_check_, NW_SFX)(src);
+    if (st != NW_OK) {
+        return st;
+    }
+    if (src.rows == 0 || src.cols == 0) {
+        return NW_PASTE2(nw_pack_cmat_from_buf_, NW_SFX)(NULL, src.rows, src.cols,
+                                                        colmajor, out);
+    }
+    if (!NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(src, colmajor)) {
+        return NW_UNSUPPORTED;
+    }
+    *out = src;
+    return NW_OK;
+}
+
+/* Always copy into buf[rows*cols]. Never aliases src. */
+NW_INLINE nw_status NW_PASTE2(nw_pack_cmat_copy_, NW_SFX)(NW_CMAT src, int colmajor,
+                                                         NW_SCALAR *buf, size_t n,
+                                                         NW_CMAT *out) {
+    nw_status st;
+    size_t need_n;
     NW_MAT packed;
     if (!out) {
         return NW_INVALID_ARGUMENT;
@@ -117,18 +149,57 @@ NW_INLINE nw_status NW_PASTE2(nw_pack_mat_, NW_SFX)(NW_CMAT src, int colmajor,
         return st;
     }
     if (src.rows == 0 || src.cols == 0) {
-        return NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(NULL, src.rows, src.cols,
-                                                       colmajor, out);
+        return NW_PASTE2(nw_pack_cmat_from_buf_, NW_SFX)(NULL, src.rows, src.cols,
+                                                        colmajor, out);
     }
-    if (NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(src, colmajor)) {
-        out->data = (NW_SCALAR *)(void *)src.data;
-        out->rows = src.rows;
-        out->cols = src.cols;
-        out->rs = src.rs;
-        out->cs = src.cs;
-        return NW_OK;
+    st = nw_mul_size(src.rows, src.cols, &need_n);
+    if (st != NW_OK) {
+        return st;
     }
-    st = nw_mul_size(src.rows, src.cols, &n);
+    if (!buf || n < need_n) {
+        return NW_INSUFFICIENT_WORKSPACE;
+    }
+    st = NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(buf, src.rows, src.cols, colmajor,
+                                                 &packed);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_mat_copy_, NW_SFX)(src, packed);
+    if (st != NW_OK) {
+        return st;
+    }
+    *out = NW_PASTE2(NW_MAT, _as_const)(packed);
+    return NW_OK;
+}
+
+/* Borrow if contiguous, else copy into buf. out is always const.
+ * Borrowed iff out->data == src.data (buf unused). */
+NW_INLINE nw_status NW_PASTE2(nw_pack_mat_into_, NW_SFX)(NW_CMAT src, int colmajor,
+                                                         NW_SCALAR *buf, size_t n,
+                                                         NW_CMAT *out) {
+    nw_status st;
+    st = NW_PASTE2(nw_cmat_borrow_packed_, NW_SFX)(src, colmajor, out);
+    if (st == NW_OK || st != NW_UNSUPPORTED) {
+        return st;
+    }
+    return NW_PASTE2(nw_pack_cmat_copy_, NW_SFX)(src, colmajor, buf, n, out);
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_pack_mat_scratch_, NW_SFX)(size_t rows, size_t cols,
+                                                           int colmajor, nw_workspace *ws,
+                                                           NW_MAT *out) {
+    nw_status st;
+    size_t n;
+    size_t bytes;
+    size_t mark;
+    void *p;
+    if (!out) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (rows == 0 || cols == 0) {
+        return NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(NULL, rows, cols, colmajor, out);
+    }
+    st = nw_mul_size(rows, cols, &n);
     if (st != NW_OK) {
         return st;
     }
@@ -144,26 +215,80 @@ NW_INLINE nw_status NW_PASTE2(nw_pack_mat_, NW_SFX)(NW_CMAT src, int colmajor,
     if (st != NW_OK) {
         return st;
     }
-    st = NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)((NW_SCALAR *)p, src.rows, src.cols,
-                                                 colmajor, &packed);
+    st = NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)((NW_SCALAR *)p, rows, cols, colmajor,
+                                                 out);
     if (st != NW_OK) {
         (void)nw_workspace_rewind(ws, mark);
+        return st;
+    }
+    return NW_OK;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_pack_mat_, NW_SFX)(NW_CMAT src, int colmajor,
+                                                    nw_workspace *ws, NW_CMAT *out) {
+    nw_status st;
+    size_t mark = 0;
+    NW_MAT packed;
+    st = NW_PASTE2(nw_cmat_borrow_packed_, NW_SFX)(src, colmajor, out);
+    if (st == NW_OK || st != NW_UNSUPPORTED) {
+        return st;
+    }
+    if (ws) {
+        mark = nw_workspace_mark(ws);
+    }
+    st = NW_PASTE2(nw_pack_mat_scratch_, NW_SFX)(src.rows, src.cols, colmajor, ws, &packed);
+    if (st != NW_OK) {
         return st;
     }
     st = NW_PASTE2(nw_mat_copy_, NW_SFX)(src, packed);
     if (st != NW_OK) {
-        (void)nw_workspace_rewind(ws, mark);
+        if (ws) {
+            (void)nw_workspace_rewind(ws, mark);
+        }
         return st;
     }
-    *out = packed;
+    *out = NW_PASTE2(NW_MAT, _as_const)(packed);
     return NW_OK;
 }
 
-NW_INLINE nw_status NW_PASTE2(nw_pack_vec_, NW_SFX)(NW_CVEC src, nw_workspace *ws, NW_VEC *out) {
+/* Writable pack of a mutable matrix (C / activations). Aliases src. */
+NW_INLINE nw_status NW_PASTE2(nw_pack_mat_rw_, NW_SFX)(NW_MAT src, int colmajor,
+                                                       nw_workspace *ws, NW_MAT *out) {
     nw_status st;
-    size_t bytes;
-    size_t mark;
-    void *p;
+    NW_CMAT cc;
+    size_t mark = 0;
+    if (!out) {
+        return NW_INVALID_ARGUMENT;
+    }
+    st = NW_PASTE2(nw_mat_check_, NW_SFX)(src);
+    if (st != NW_OK) {
+        return st;
+    }
+    cc = NW_PASTE2(NW_MAT, _as_const)(src);
+    if (src.rows == 0 || src.cols == 0 ||
+        NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(cc, colmajor)) {
+        *out = src;
+        return NW_OK;
+    }
+    if (ws) {
+        mark = nw_workspace_mark(ws);
+    }
+    st = NW_PASTE2(nw_pack_mat_scratch_, NW_SFX)(src.rows, src.cols, colmajor, ws, out);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_mat_copy_, NW_SFX)(cc, *out);
+    if (st != NW_OK) {
+        if (ws) {
+            (void)nw_workspace_rewind(ws, mark);
+        }
+        return st;
+    }
+    return NW_OK;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_cvec_borrow_packed_, NW_SFX)(NW_CVEC src, NW_CVEC *out) {
+    nw_status st;
     if (!out) {
         return NW_INVALID_ARGUMENT;
     }
@@ -172,15 +297,28 @@ NW_INLINE nw_status NW_PASTE2(nw_pack_vec_, NW_SFX)(NW_CVEC src, nw_workspace *w
         return st;
     }
     if (src.n == 0) {
+        return NW_PASTE2(NW_CVEC, _from_span)(out, NULL, 0);
+    }
+    if (src.stride != 1) {
+        return NW_UNSUPPORTED;
+    }
+    *out = src;
+    return NW_OK;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_pack_vec_scratch_, NW_SFX)(size_t n, nw_workspace *ws,
+                                                           NW_VEC *out) {
+    nw_status st;
+    size_t bytes;
+    size_t mark;
+    void *p;
+    if (!out) {
+        return NW_INVALID_ARGUMENT;
+    }
+    if (n == 0) {
         return NW_PASTE2(NW_VEC, _from_span)(out, NULL, 0);
     }
-    if (src.stride == 1) {
-        out->data = (NW_SCALAR *)(void *)src.data;
-        out->n = src.n;
-        out->stride = 1;
-        return NW_OK;
-    }
-    st = nw_mul_size(src.n, sizeof(NW_SCALAR), &bytes);
+    st = nw_mul_size(n, sizeof(NW_SCALAR), &bytes);
     if (st != NW_OK) {
         return st;
     }
@@ -192,14 +330,66 @@ NW_INLINE nw_status NW_PASTE2(nw_pack_vec_, NW_SFX)(NW_CVEC src, nw_workspace *w
     if (st != NW_OK) {
         return st;
     }
-    st = NW_PASTE2(NW_VEC, _from_span)(out, (NW_SCALAR *)p, src.n);
+    st = NW_PASTE2(NW_VEC, _from_span)(out, (NW_SCALAR *)p, n);
     if (st != NW_OK) {
         (void)nw_workspace_rewind(ws, mark);
         return st;
     }
-    st = NW_PASTE2(nw_copy_, NW_SFX)(src, *out);
+    return NW_OK;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_pack_vec_, NW_SFX)(NW_CVEC src, nw_workspace *ws, NW_CVEC *out) {
+    nw_status st;
+    size_t mark = 0;
+    NW_VEC packed;
+    st = NW_PASTE2(nw_cvec_borrow_packed_, NW_SFX)(src, out);
+    if (st == NW_OK || st != NW_UNSUPPORTED) {
+        return st;
+    }
+    if (ws) {
+        mark = nw_workspace_mark(ws);
+    }
+    st = NW_PASTE2(nw_pack_vec_scratch_, NW_SFX)(src.n, ws, &packed);
     if (st != NW_OK) {
-        (void)nw_workspace_rewind(ws, mark);
+        return st;
+    }
+    st = NW_PASTE2(nw_copy_, NW_SFX)(src, packed);
+    if (st != NW_OK) {
+        if (ws) {
+            (void)nw_workspace_rewind(ws, mark);
+        }
+        return st;
+    }
+    *out = NW_PASTE2(NW_VEC, _as_const)(packed);
+    return NW_OK;
+}
+
+NW_INLINE nw_status NW_PASTE2(nw_pack_vec_rw_, NW_SFX)(NW_VEC src, nw_workspace *ws, NW_VEC *out) {
+    nw_status st;
+    size_t mark = 0;
+    if (!out) {
+        return NW_INVALID_ARGUMENT;
+    }
+    st = NW_PASTE2(nw_vec_check_, NW_SFX)(src);
+    if (st != NW_OK) {
+        return st;
+    }
+    if (src.n == 0 || src.stride == 1) {
+        *out = src;
+        return NW_OK;
+    }
+    if (ws) {
+        mark = nw_workspace_mark(ws);
+    }
+    st = NW_PASTE2(nw_pack_vec_scratch_, NW_SFX)(src.n, ws, out);
+    if (st != NW_OK) {
+        return st;
+    }
+    st = NW_PASTE2(nw_copy_, NW_SFX)(NW_PASTE2(NW_VEC, _as_const)(src), *out);
+    if (st != NW_OK) {
+        if (ws) {
+            (void)nw_workspace_rewind(ws, mark);
+        }
         return st;
     }
     return NW_OK;
@@ -296,8 +486,8 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_packed_, NW_SFX)(nw_trans ta, nw_trans tb,
     NW_CMAT aop;
     NW_CMAT bop;
     NW_CMAT cc;
-    NW_MAT ap;
-    NW_MAT bp;
+    NW_CMAT ap;
+    NW_CMAT bp;
     NW_MAT cp;
     int ca;
     int cb;
@@ -344,6 +534,9 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_packed_, NW_SFX)(nw_trans ta, nw_trans tb,
     if (c.rows == 0 || c.cols == 0) {
         return NW_OK;
     }
+    if (NW_IS_ZERO(alpha)) {
+        return NW_PASTE2(nw_gemm_, NW_SFX)(ta, tb, alpha, a, b, beta, c);
+    }
 
     colmajor = NW_PASTE2(nw_gemm_pack_colmajor_, NW_SFX)(a, b, cc);
     pack_a = !NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(a, colmajor);
@@ -368,7 +561,11 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_packed_, NW_SFX)(nw_trans ta, nw_trans tb,
         return st;
     }
     if (pack_c) {
-        st = NW_PASTE2(nw_pack_mat_, NW_SFX)(cc, colmajor, ws, &cp);
+        if (NW_IS_ZERO(beta)) {
+            st = NW_PASTE2(nw_pack_mat_scratch_, NW_SFX)(c.rows, c.cols, colmajor, ws, &cp);
+        } else {
+            st = NW_PASTE2(nw_pack_mat_rw_, NW_SFX)(c, colmajor, ws, &cp);
+        }
         if (st != NW_OK) {
             if (ws) {
                 (void)nw_workspace_rewind(ws, mark);
@@ -379,10 +576,7 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_packed_, NW_SFX)(nw_trans ta, nw_trans tb,
         cp = c;
     }
 
-    st = NW_PASTE2(nw_gemm_, NW_SFX)(ta, tb, alpha,
-                                    NW_PASTE2(NW_MAT, _as_const)(ap),
-                                    NW_PASTE2(NW_MAT, _as_const)(bp),
-                                    beta, cp);
+    st = NW_PASTE2(nw_gemm_, NW_SFX)(ta, tb, alpha, ap, bp, beta, cp);
     if (st == NW_OK && pack_c) {
         st = NW_PASTE2(nw_mat_copy_, NW_SFX)(NW_PASTE2(NW_MAT, _as_const)(cp), c);
     }
@@ -390,53 +584,6 @@ NW_INLINE nw_status NW_PASTE2(nw_gemm_packed_, NW_SFX)(nw_trans ta, nw_trans tb,
         (void)nw_workspace_rewind(ws, mark);
     }
     return st;
-}
-
-/* Persistent pack: alias if already BLAS-contiguous, else copy into
- * caller-owned buf[n] (element count). Workspace is not used. */
-NW_INLINE nw_status NW_PASTE2(nw_pack_mat_into_, NW_SFX)(NW_CMAT src, int colmajor,
-                                                         NW_SCALAR *buf, size_t n,
-                                                         NW_MAT *out) {
-    nw_status st;
-    size_t need_n;
-    NW_MAT packed;
-    if (!out) {
-        return NW_INVALID_ARGUMENT;
-    }
-    st = NW_PASTE2(nw_cmat_check_, NW_SFX)(src);
-    if (st != NW_OK) {
-        return st;
-    }
-    if (src.rows == 0 || src.cols == 0) {
-        return NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(NULL, src.rows, src.cols,
-                                                       colmajor, out);
-    }
-    if (NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(src, colmajor)) {
-        out->data = (NW_SCALAR *)(void *)src.data;
-        out->rows = src.rows;
-        out->cols = src.cols;
-        out->rs = src.rs;
-        out->cs = src.cs;
-        return NW_OK;
-    }
-    st = nw_mul_size(src.rows, src.cols, &need_n);
-    if (st != NW_OK) {
-        return st;
-    }
-    if (!buf || n < need_n) {
-        return NW_INSUFFICIENT_WORKSPACE;
-    }
-    st = NW_PASTE2(nw_pack_mat_from_buf_, NW_SFX)(buf, src.rows, src.cols, colmajor,
-                                                 &packed);
-    if (st != NW_OK) {
-        return st;
-    }
-    st = NW_PASTE2(nw_mat_copy_, NW_SFX)(src, packed);
-    if (st != NW_OK) {
-        return st;
-    }
-    *out = packed;
-    return NW_OK;
 }
 
 /* Prefer row-major A for the row-inner GEMV kernel unless A is already
@@ -494,8 +641,8 @@ NW_INLINE nw_status NW_PASTE2(nw_gemv_packed_, NW_SFX)(nw_trans trans, NW_SCALAR
     nw_status st;
     NW_CMAT aop;
     NW_CVEC yc;
-    NW_MAT ap;
-    NW_VEC xp;
+    NW_CMAT ap;
+    NW_CVEC xp;
     NW_VEC yp;
     int conj;
     int colmajor;
@@ -534,6 +681,9 @@ NW_INLINE nw_status NW_PASTE2(nw_gemv_packed_, NW_SFX)(nw_trans trans, NW_SCALAR
     if (y.n == 0) {
         return NW_OK;
     }
+    if (NW_IS_ZERO(alpha)) {
+        return NW_PASTE2(nw_gemv_, NW_SFX)(trans, alpha, a, x, beta, y);
+    }
 
     colmajor = NW_PASTE2(nw_gemv_pack_colmajor_, NW_SFX)(a);
     pack_a = !NW_PASTE2(nw_cmat_blas_contiguous_, NW_SFX)(a, colmajor);
@@ -557,16 +707,23 @@ NW_INLINE nw_status NW_PASTE2(nw_gemv_packed_, NW_SFX)(nw_trans trans, NW_SCALAR
         }
         return st;
     }
-    st = NW_PASTE2(nw_pack_vec_, NW_SFX)(yc, ws, &yp);
-    if (st != NW_OK) {
-        if (ws) {
-            (void)nw_workspace_rewind(ws, mark);
+    if (pack_y) {
+        if (NW_IS_ZERO(beta)) {
+            st = NW_PASTE2(nw_pack_vec_scratch_, NW_SFX)(y.n, ws, &yp);
+        } else {
+            st = NW_PASTE2(nw_pack_vec_rw_, NW_SFX)(y, ws, &yp);
         }
-        return st;
+        if (st != NW_OK) {
+            if (ws) {
+                (void)nw_workspace_rewind(ws, mark);
+            }
+            return st;
+        }
+    } else {
+        yp = y;
     }
 
-    st = NW_PASTE2(nw_gemv_, NW_SFX)(trans, alpha, NW_PASTE2(NW_MAT, _as_const)(ap),
-                                    NW_PASTE2(NW_VEC, _as_const)(xp), beta, yp);
+    st = NW_PASTE2(nw_gemv_, NW_SFX)(trans, alpha, ap, xp, beta, yp);
     if (st == NW_OK && pack_y) {
         st = NW_PASTE2(nw_unpack_vec_, NW_SFX)(NW_PASTE2(NW_VEC, _as_const)(yp), y);
     }

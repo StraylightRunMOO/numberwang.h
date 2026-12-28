@@ -928,6 +928,12 @@ int main(int argc, char **argv) {
     bench_gemm(1, 1024, 1024, "gemm 1x1024 decode");
     bench_gemm(1024, 1, 1024, "gemm 1024x1 gemv");
     bench_gemm(8, 1024, 1024, "gemm 8x1024 prompt");
+    bench_gemm(1, 2048, 2048, "gemm 1x2048 decode");
+    bench_gemm(1, 4096, 4096, "gemm 1x4096 decode");
+    bench_gemm(2, 4096, 4096, "gemm 2x4096 leftover");
+    bench_gemm(3, 4096, 4096, "gemm 3x4096 leftover");
+    bench_gemm(4, 4096, 4096, "gemm 4x4096 tile");
+    bench_gemm(8, 4096, 4096, "gemm 8x4096 prompt");
     bench_gemm(256, 256, 16, "gemm lora r16");
     bench_gemm(128, 128, 64, "gemm attn 128x64");
     bench_chol(64, "chol 64 f32");

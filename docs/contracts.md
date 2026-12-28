@@ -82,14 +82,16 @@ Optional LAPACKE (D018) dispatches Cholesky only; it ORs
 `NW_CAP_LAPACK` into `nw_backend_active_caps` and does not change
 the BLAS kind. SIMD geometry (D019) uses the same compile-time ISA
 flags as BLAS; vec3 loads never overread the 12-byte struct.
-Packing scratch (D020/D027) is additive: `nw_gemm_packed_*` and
+Packing scratch (D020/D027/D028) is additive: `nw_gemm_packed_*` and
 `nw_gemv_packed_*` take a caller `nw_workspace`; `nw_pack_mat_into_*`
-copies into a caller buffer (alias if already BLAS-contiguous).
-`nw_gemm_*` / `nw_gemv_*` never pack. AVX-512 BLAS (D021) is
-compile-gated on `__AVX512F__` and uses the same ISA dispatch.
-AUTO GEMM skips CBLAS when `min(m,n) < NW_CBLAS_GEMM_SKINNY` (D027);
-strict CBLAS still takes those shapes. Host snapshots
-(`docs/baselines.md`, D024–D027) are wall-clock records from
+returns a const view (borrow if already BLAS-contiguous, else copy
+into a caller buffer). Packed GEMV/GEMM honor `alpha==0` / `beta==0`
+before packing. `nw_gemm_*` / `nw_gemv_*` never pack. AVX-512 BLAS
+(D021) is compile-gated on `__AVX512F__` and uses the same ISA
+dispatch. AUTO GEMM skips CBLAS when `min(m,n) < NW_CBLAS_GEMM_SKINNY`
+and an ISA kernel would accept the call (D028); strict CBLAS still
+takes those shapes. Host snapshots
+(`docs/baselines.md`, D024–D028) are wall-clock records from
 `wangbench` / `wangbench_scalar` / `wangbench_isa` /
 `wangbench_cblas`; they are not CTest gates. `wangbench` itself
 exits nonzero on a kernel or full-output verify failure (D026).
@@ -136,14 +138,20 @@ may partially overwrite `B`/`x` before returning `NW_SINGULAR` or
 write `0`.
 
 `beta==0` does not read the output. `alpha==0` does not read `A`/`x`/`B` for
-the product term. Scalar and ISA kernels do not allocate. Optional CBLAS
+the product term. Packed GEMV/GEMM obey the same shortcuts (D028).
+Scalar and ISA kernels do not allocate. Optional CBLAS
 may allocate inside the provider.
 
-Packing (D020): `nw_pack_mat_*` / `nw_pack_vec_*` / `nw_gemm_packed_*`
-use caller workspace. Already-contiguous operands alias and need 0
-extra bytes. `ws == NULL` when a pack is required is
-`NW_INSUFFICIENT_WORKSPACE`. `n==0` is a no-op. Unpack of a matrix
-is `nw_mat_copy_*`.
+Packing (D020/D028): `nw_pack_mat_*` / `nw_pack_vec_*` /
+`nw_gemm_packed_*` / `nw_gemv_packed_*` use caller workspace.
+Const sources yield const views (`nw_cmat_borrow_packed_*` aliases
+BLAS-contiguous storage; `nw_pack_cmat_copy_*` always writes the
+caller buffer; `nw_pack_mat_into_*` borrows then copies).
+Already-contiguous operands alias and need 0 extra bytes.
+`ws == NULL` when a pack is required is `NW_INSUFFICIENT_WORKSPACE`.
+Workspace query is layout-worst-case (independent of alpha/beta);
+runtime may use less. `n==0` is a no-op. Unpack of a matrix is
+`nw_mat_copy_*`.
 
 ## CUDA (P9D)
 

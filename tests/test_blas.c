@@ -1,6 +1,18 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "numberwang/numberwang.h"
 #include "test_common.h"
 #include <stdint.h>
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/mman.h>
+#include <unistd.h>
+#ifndef MAP_ANONYMOUS
+#ifdef MAP_ANON
+#define MAP_ANONYMOUS MAP_ANON
+#endif
+#endif
+#endif
 
 static uint32_t rng_state = 0xC0FFEEu;
 
@@ -648,9 +660,10 @@ static int test_pack_mat_vec(void) {
     unsigned char storage[1024] NW_ALIGNED(32);
     nw_workspace ws;
     nw_workspace_need need;
-    nw_mat_f32 a, packed, unpacked;
-    nw_vec_f32 vx, vp, vy;
-    nw_cvec_f32 cx;
+    nw_mat_f32 a, unpacked;
+    nw_cmat_f32 packed;
+    nw_vec_f32 vx, vy;
+    nw_cvec_f32 vp;
     size_t i;
     size_t j;
 
@@ -669,15 +682,15 @@ static int test_pack_mat_vec(void) {
     ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(a), 1, &ws, &packed), NW_OK);
     ASSERT(packed.rs == 1);
     ASSERT((size_t)packed.cs >= packed.rows);
-    ASSERT(nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(packed), 1));
+    ASSERT(nw_cmat_blas_contiguous_f32(packed, 1));
     for (i = 0; i < 2; ++i) {
         for (j = 0; j < 3; ++j) {
-            ASSERT_NEAR(nw_mat_f32_get(&packed, i, j), nw_mat_f32_get(&a, i, j), 0);
+            ASSERT_NEAR(nw_cmat_f32_get(&packed, i, j), nw_mat_f32_get(&a, i, j), 0);
         }
     }
 
     ASSERT_EQ_STATUS(nw_mat_f32_make(&unpacked, dst, 32, 0, 2, 3, 4, 1), NW_OK);
-    ASSERT_EQ_STATUS(nw_mat_copy_f32(nw_mat_f32_as_const(packed), unpacked), NW_OK);
+    ASSERT_EQ_STATUS(nw_mat_copy_f32(packed, unpacked), NW_OK);
     for (i = 0; i < 2; ++i) {
         for (j = 0; j < 3; ++j) {
             ASSERT_NEAR(nw_mat_f32_get(&unpacked, i, j), nw_mat_f32_get(&a, i, j), 0);
@@ -687,7 +700,8 @@ static int test_pack_mat_vec(void) {
     /* Already col-major: alias, ws NULL is OK. */
     {
         float tight[6] = {1, 2, 3, 4, 5, 6};
-        nw_mat_f32 col, alias;
+        nw_mat_f32 col;
+        nw_cmat_f32 alias;
         ASSERT_EQ_STATUS(nw_mat_f32_from_colmajor(&col, tight, 3, 2), NW_OK);
         ASSERT(nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(col), 1));
         ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(col), 1, NULL, &alias), NW_OK);
@@ -698,7 +712,8 @@ static int test_pack_mat_vec(void) {
 
     /* Empty. */
     {
-        nw_mat_f32 empty, pe;
+        nw_mat_f32 empty;
+        nw_cmat_f32 pe;
         ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&empty, NULL, 4, 0), NW_OK);
         ASSERT_EQ_STATUS(nw_pack_mat_f32(nw_mat_f32_as_const(empty), 1, NULL, &pe), NW_OK);
         ASSERT(pe.rows == 4);
@@ -719,15 +734,15 @@ static int test_pack_mat_vec(void) {
     ASSERT_NEAR(vp.data[0], 1.0f, 0);
     ASSERT_NEAR(vp.data[3], 10.0f, 0);
     ASSERT_EQ_STATUS(nw_vec_f32_make(&vy, vdst, 16, 0, 4, 2), NW_OK);
-    cx = nw_vec_f32_as_const(vp);
-    ASSERT_EQ_STATUS(nw_unpack_vec_f32(cx, vy), NW_OK);
+    ASSERT_EQ_STATUS(nw_unpack_vec_f32(vp, vy), NW_OK);
     ASSERT_NEAR(vdst[0], 1.0f, 0);
     ASSERT_NEAR(vdst[6], 10.0f, 0);
 
     ASSERT_EQ_STATUS(nw_pack_vec_f32(nw_vec_f32_as_const(vx), NULL, &vp),
                      NW_INSUFFICIENT_WORKSPACE);
     {
-        nw_vec_f32 unit, alias;
+        nw_vec_f32 unit;
+        nw_cvec_f32 alias;
         ASSERT_EQ_STATUS(nw_vec_f32_from_span(&unit, vsrc, 4), NW_OK);
         ASSERT_EQ_STATUS(nw_pack_vec_f32(nw_vec_f32_as_const(unit), NULL, &alias), NW_OK);
         ASSERT(alias.data == unit.data);
@@ -946,7 +961,8 @@ static int test_gemm_packed(void) {
 static int test_pack_mat_into(void) {
     float src[32];
     float buf[16];
-    nw_mat_f32 a, packed;
+    nw_mat_f32 a;
+    nw_cmat_f32 packed;
     size_t i;
     size_t j;
 
@@ -962,28 +978,51 @@ static int test_pack_mat_into(void) {
     ASSERT_EQ_STATUS(nw_pack_mat_into_f32(nw_mat_f32_as_const(a), 0, buf, 6, &packed),
                      NW_OK);
     ASSERT(packed.data == buf);
+    ASSERT(packed.data != src);
     ASSERT(packed.cs == 1);
     ASSERT((size_t)packed.rs >= packed.cols);
     for (i = 0; i < 2; ++i) {
         for (j = 0; j < 3; ++j) {
-            ASSERT_NEAR(nw_mat_f32_get(&packed, i, j), nw_mat_f32_get(&a, i, j), 0);
+            ASSERT_NEAR(nw_cmat_f32_get(&packed, i, j), nw_mat_f32_get(&a, i, j), 0);
         }
     }
 
-    /* Already row-contiguous: alias, buf unused. */
+    /* Copy never aliases even when src is already contiguous. */
     {
         float tight[6] = {1, 2, 3, 4, 5, 6};
-        nw_mat_f32 row, alias;
+        float copy_buf[6];
+        nw_mat_f32 row;
+        nw_cmat_f32 copied;
         ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&row, tight, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_pack_cmat_copy_f32(nw_mat_f32_as_const(row), 0, copy_buf, 6,
+                                              &copied), NW_OK);
+        ASSERT(copied.data == copy_buf);
+        ASSERT(copied.data != row.data);
+        ASSERT_NEAR(copy_buf[0], 1.0f, 0);
+        ASSERT_NEAR(copy_buf[5], 6.0f, 0);
+    }
+
+    /* Already row-contiguous: borrow, buf unused. */
+    {
+        float tight[6] = {1, 2, 3, 4, 5, 6};
+        nw_mat_f32 row;
+        nw_cmat_f32 alias;
+        ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&row, tight, 2, 3), NW_OK);
+        ASSERT_EQ_STATUS(nw_cmat_borrow_packed_f32(nw_mat_f32_as_const(row), 0,
+                                                  &alias), NW_OK);
+        ASSERT(alias.data == row.data);
+        ASSERT(alias.rs == row.rs);
         ASSERT_EQ_STATUS(nw_pack_mat_into_f32(nw_mat_f32_as_const(row), 0, NULL, 0,
                                              &alias), NW_OK);
         ASSERT(alias.data == row.data);
-        ASSERT(alias.rs == row.rs);
+        ASSERT_EQ_STATUS(nw_cmat_borrow_packed_f32(nw_mat_f32_as_const(a), 0, &alias),
+                         NW_UNSUPPORTED);
     }
 
     /* Empty. */
     {
-        nw_mat_f32 empty, pe;
+        nw_mat_f32 empty;
+        nw_cmat_f32 pe;
         ASSERT_EQ_STATUS(nw_mat_f32_from_rowmajor(&empty, NULL, 4, 0), NW_OK);
         ASSERT_EQ_STATUS(nw_pack_mat_into_f32(nw_mat_f32_as_const(empty), 1, NULL, 0,
                                              &pe), NW_OK);
@@ -1071,24 +1110,22 @@ static int test_gemv_packed(void) {
         float xc[4] = {1, 1, 1, 1};
         float yc[3] = {0, 0, 0};
         float yd[3];
-        nw_mat_f32 packed;
+        nw_cmat_f32 packed;
         nw_vec_f32 ycm, ydm;
         nw_cvec_f32 xcm;
         nw_workspace_reset(&ws);
         ASSERT_EQ_STATUS(nw_pack_mat_into_f32(nw_mat_f32_as_const(a), 0, packed_buf,
                                              12, &packed), NW_OK);
         ASSERT(packed.data == packed_buf);
-        ASSERT(nw_cmat_blas_contiguous_f32(nw_mat_f32_as_const(packed), 0));
+        ASSERT(nw_cmat_blas_contiguous_f32(packed, 0));
         ASSERT_EQ_STATUS(nw_vec_f32_from_span(&ycm, yc, 3), NW_OK);
         ASSERT_EQ_STATUS(nw_vec_f32_from_span(&ydm, yd, 3), NW_OK);
         ASSERT_EQ_STATUS(nw_cvec_f32_from_span(&xcm, xc, 4), NW_OK);
         ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
                                      xcm, 0.0f, ydm), NW_OK);
-        ASSERT_EQ_STATUS(nw_gemv_packed_work_f32(nw_mat_f32_as_const(packed), xcm,
-                                                 ycm, &need), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_packed_work_f32(packed, xcm, ycm, &need), NW_OK);
         ASSERT(need.bytes == 0);
-        ASSERT_EQ_STATUS(nw_gemv_packed_f32(NW_NO_TRANS, 1.0f,
-                                            nw_mat_f32_as_const(packed), xcm, 0.0f,
+        ASSERT_EQ_STATUS(nw_gemv_packed_f32(NW_NO_TRANS, 1.0f, packed, xcm, 0.0f,
                                             ycm, NULL), NW_OK);
         for (i = 0; i < 3; ++i) {
             ASSERT_NEAR(yc[i], yd[i], 1e-5f);
@@ -1119,6 +1156,106 @@ static int test_gemv_packed(void) {
             }
         }
     }
+
+    /* beta==0 strided y: NaN previous contents overwritten, no pack-copy. */
+    {
+        float yt[8];
+        float yr[8];
+        nw_vec_f32 vyt, vyr;
+        ASSERT_EQ_STATUS(nw_mat_f32_make(&a, A, 64, 0, 3, 4, 2, 9), NW_OK);
+        for (i = 0; i < 8; ++i) {
+            yt[i] = NAN;
+            yr[i] = NAN;
+        }
+        nw_workspace_reset(&ws);
+        ASSERT_EQ_STATUS(nw_vec_f32_make(&vyt, yt, 8, 0, 3, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_vec_f32_make(&vyr, yr, 8, 0, 3, 2), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a), vx,
+                                     0.0f, vyr), NW_OK);
+        ASSERT_EQ_STATUS(nw_gemv_packed_f32(NW_NO_TRANS, 1.0f, nw_mat_f32_as_const(a),
+                                            vx, 0.0f, vyt, &ws), NW_OK);
+        for (i = 0; i < 3; ++i) {
+            ASSERT(isfinite(yt[i * 2]));
+            if (!near_f32(yt[i * 2], yr[i * 2], yr[i * 2])) {
+                printf("FAIL packed gemv beta0 %zu\n", i);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static int test_packed_zero_coeff(void) {
+#if defined(__unix__) || defined(__APPLE__)
+    long ps;
+    void *guard;
+    float y[8];
+    float C[16];
+    nw_cmat_f32 a;
+    nw_cvec_f32 x;
+    nw_vec_f32 vy;
+    nw_mat_f32 c;
+    nw_cmat_f32 b;
+    size_t i;
+    nw_status st;
+
+    ps = sysconf(_SC_PAGESIZE);
+    if (ps < 4096) {
+        ps = 4096;
+    }
+    guard = mmap(NULL, (size_t)ps, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    ASSERT(guard != MAP_FAILED);
+
+    /* Non-contiguous 2×3 A and strided x over PROT_NONE. alpha==0 must not read. */
+    st = nw_cmat_f32_make(&a, (const float *)guard, 32, 0, 2, 3, 3, 7);
+    ASSERT_EQ_STATUS(st, NW_OK);
+    st = nw_cvec_f32_make(&x, (const float *)guard, 16, 0, 3, 2);
+    ASSERT_EQ_STATUS(st, NW_OK);
+    for (i = 0; i < 8; ++i) {
+        y[i] = 4.0f;
+    }
+    ASSERT_EQ_STATUS(nw_vec_f32_make(&vy, y, 8, 0, 2, 2), NW_OK);
+
+    ASSERT_EQ_STATUS(nw_gemv_f32(NW_NO_TRANS, 0.0f, a, x, 0.0f, vy), NW_OK);
+    ASSERT_NEAR(y[0], 0.0f, 0);
+    ASSERT_NEAR(y[2], 0.0f, 0);
+    y[0] = 4.0f;
+    y[2] = 4.0f;
+    ASSERT_EQ_STATUS(nw_gemv_packed_f32(NW_NO_TRANS, 0.0f, a, x, 0.0f, vy, NULL),
+                     NW_OK);
+    ASSERT_NEAR(y[0], 0.0f, 0);
+    ASSERT_NEAR(y[2], 0.0f, 0);
+
+    y[0] = 3.0f;
+    y[2] = 5.0f;
+    ASSERT_EQ_STATUS(nw_gemv_packed_f32(NW_NO_TRANS, 0.0f, a, x, 2.0f, vy, NULL),
+                     NW_OK);
+    ASSERT_NEAR(y[0], 6.0f, 0);
+    ASSERT_NEAR(y[2], 10.0f, 0);
+
+    for (i = 0; i < 16; ++i) {
+        C[i] = 2.0f;
+    }
+    ASSERT_EQ_STATUS(nw_mat_f32_make(&c, C, 16, 0, 2, 2, 3, 5), NW_OK);
+    st = nw_cmat_f32_make(&b, (const float *)guard, 32, 0, 3, 2, 3, 7);
+    ASSERT_EQ_STATUS(st, NW_OK);
+    ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 0.0f, a, b,
+                                        0.0f, c, NULL), NW_OK);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 0, 0), 0.0f, 0);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 1, 1), 0.0f, 0);
+    C[0] = 2.0f;
+    C[5] = 2.0f;
+    C[3] = 2.0f;
+    C[8] = 2.0f;
+    ASSERT_EQ_STATUS(nw_gemm_packed_f32(NW_NO_TRANS, NW_NO_TRANS, 0.0f, a, b,
+                                        3.0f, c, NULL), NW_OK);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 0, 0), 6.0f, 0);
+    ASSERT_NEAR(nw_mat_f32_get(&c, 1, 1), 6.0f, 0);
+
+    munmap(guard, (size_t)ps);
+#else
+    (void)0;
+#endif
     return 0;
 }
 
@@ -1142,6 +1279,7 @@ int test_blas(void) {
     if (test_gemm_packed()) return 1;
     if (test_pack_mat_into()) return 1;
     if (test_gemv_packed()) return 1;
+    if (test_packed_zero_coeff()) return 1;
     printf("PASS test_blas\n");
     return 0;
 }

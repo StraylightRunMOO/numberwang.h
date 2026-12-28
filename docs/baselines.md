@@ -159,6 +159,32 @@ matches GEMV (8.02 vs 8.40). AUTO decode is single-thread ISA and
 no longer takes the OpenBLAS pool (D026 AUTO was CBLAS at 6.96
 Gflop/s / 6 threads or 2.32 / 1 thread).
 
+## Jetson Orin D028 (2026-12-28)
+
+Same host and 15W nvpmodel. AUTO skinny skip is capability-aware:
+real f32/f64 with an ISA layout skip CBLAS when `min(m,n) < 4`;
+complex and no-ISA builds keep CBLAS. Cutoff stays 4.
+
+### Transformer-shaped skinny GEMM (f32, median)
+
+| Kernel | ISA med Gflop/s | ISA med µs | AUTO med Gflop/s | AUTO kind |
+|---|---:|---:|---:|---|
+| gemm 1×1024 decode | 7.56 | 277 | 6.75 | isa |
+| gemm 1×2048 decode | 5.10 | 1646 | 4.72 | isa |
+| gemm 1×4096 decode | 4.37 | 7680 | 4.31 | isa |
+| gemm 2×4096 leftover | 4.45 | 15082 | 4.31 | isa |
+| gemm 3×4096 leftover | 4.46 | 22590 | 4.44 | isa |
+| gemm 4×4096 tile | 2.54 | 52849 | 17.28 | cblas |
+| gemm 8×4096 prompt | 3.08 | 87018 | 26.22 | cblas |
+| gemm 8×1024 prompt | 10.66 | 1574 | 32.33 | cblas |
+| gemm 256×256 | 12.72 | 2637 | 98.73 | cblas |
+
+`m=1,2,3` at 4096 stay ISA (row-1 leftover). `m=4` is the 4-row
+tile edge and AUTO takes CBLAS (17 Gflop/s vs ISA 2.54). Do not
+retune `NW_CBLAS_GEMM_SKINNY` from the 1024 decode alone; 4 still
+matches this host. Packed GEMV/GEMM skip unread operands when
+`alpha==0` / `beta==0`. `nw_pack_mat_into_*` returns `nw_cmat_*`.
+
 ## Reproduce
 
 ```sh

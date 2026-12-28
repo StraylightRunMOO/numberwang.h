@@ -441,3 +441,29 @@ Existing `nw_gemm_*` / `nw_gemv_*` still do not pack.
 `wangbench` keeps `gemm 1×1024 decode` and adds `gemm 1024×1 gemv`.
 FP16/BF16/quant, LoRA-specific kernels, and cross-thread telemetry
 stay later.
+
+## D028 — Packing contracts, const views, capability-aware skinny
+
+Packed GEMV/GEMM honor `alpha==0` / `beta==0` before packing: they
+delegate to `nw_gemv_*` / `nw_gemm_*` when `alpha==0` (no read of
+A/x/B), and allocate uninitialized scratch for a strided output
+when `beta==0` (no read of C/y). Workspace *query* stays
+layout-worst-case and does not take alpha/beta.
+
+`nw_pack_mat_into_*` returns `nw_cmat_*`. A BLAS-contiguous source
+is borrowed (`nw_cmat_borrow_packed_*`); otherwise the caller buffer
+receives a copy (`nw_pack_cmat_copy_*`). Workspace `nw_pack_mat_*` /
+`nw_pack_vec_*` return const views. Writable siblings
+`nw_pack_mat_rw_*` / `nw_pack_vec_rw_*` pack C/y. No const-cast of
+mapped weights.
+
+AUTO CBLAS GEMM skips `min(m,n) < NW_CBLAS_GEMM_SKINNY` only when
+an ISA kernel would accept the call (real f32/f64 with matching
+ISA and row-inner, col-inner, or n==1 unit-stride GEMV layout).
+Complex, portable scalar, and non-ISA layouts keep CBLAS (subject
+to the flop cube). Strict CBLAS and the cutoff value 4 are
+unchanged. Transformer-shaped skinny sizes are in `wangbench`;
+retuning 4 is a later decision.
+
+FP16/BF16, integer quant, fused dequant, LoRA, GGML/storage (D006),
+and a 0.1 tag stay later.

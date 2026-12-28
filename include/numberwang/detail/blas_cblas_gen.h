@@ -215,6 +215,44 @@ NW_INLINE int NW_PASTE2(nw_gemv_try_cblas_, NW_SFX)(nw_trans trans, NW_SCALAR al
 #endif
 }
 
+/* AUTO skinny skip is only valid when an ISA kernel would accept the
+ * call (D028). Complex, portable scalar, and non-ISA layouts keep CBLAS. */
+NW_INLINE int NW_PASTE2(nw_gemm_isa_takes_skinny_, NW_SFX)(nw_trans ta, nw_trans tb,
+                                                           NW_CMAT a, NW_CMAT b, NW_MAT c) {
+#if (NW_ISA_PREC == 32 && NW_HAS_ISA_F32) || (NW_ISA_PREC == 64 && NW_HAS_ISA_F64)
+    NW_CMAT aop;
+    NW_CMAT bop;
+    int ca;
+    int cb;
+    int row_inner;
+    int col_inner;
+    if (NW_PASTE2(nw_cmat_effective_, NW_SFX)(a, ta, &aop, &ca) != NW_OK) {
+        return 0;
+    }
+    if (NW_PASTE2(nw_cmat_effective_, NW_SFX)(b, tb, &bop, &cb) != NW_OK) {
+        return 0;
+    }
+    (void)ca;
+    (void)cb;
+    row_inner = (c.cs == 1 && bop.cs == 1);
+    col_inner = (c.rs == 1 && aop.rs == 1);
+    if (row_inner || col_inner) {
+        return 1;
+    }
+    if (c.cols == 1 && c.rs == 1 && bop.rs == 1) {
+        return 1;
+    }
+    return 0;
+#else
+    (void)ta;
+    (void)tb;
+    (void)a;
+    (void)b;
+    (void)c;
+    return 0;
+#endif
+}
+
 NW_INLINE int NW_PASTE2(nw_gemm_try_cblas_, NW_SFX)(nw_trans ta, nw_trans tb,
                                                      NW_SCALAR alpha, NW_CMAT a, NW_CMAT b,
                                                      NW_SCALAR beta, NW_MAT c) {
@@ -249,8 +287,9 @@ NW_INLINE int NW_PASTE2(nw_gemm_try_cblas_, NW_SFX)(nw_trans ta, nw_trans tb,
     {
         size_t kdim = (ta == NW_NO_TRANS) ? a.cols : a.rows;
         size_t flops;
-        if (c.rows < (size_t)NW_CBLAS_GEMM_SKINNY ||
-            c.cols < (size_t)NW_CBLAS_GEMM_SKINNY) {
+        if ((c.rows < (size_t)NW_CBLAS_GEMM_SKINNY ||
+             c.cols < (size_t)NW_CBLAS_GEMM_SKINNY) &&
+            NW_PASTE2(nw_gemm_isa_takes_skinny_, NW_SFX)(ta, tb, a, b, c)) {
             return 0;
         }
         if (nw_mul_size(c.rows, c.cols, &flops) != NW_OK ||

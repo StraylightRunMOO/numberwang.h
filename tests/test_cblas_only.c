@@ -89,8 +89,8 @@ int main(void) {
         free(y);
     }
 
-    /* AUTO skips CBLAS when min(m,n) < GEMM_SKINNY even if the flop
-     * cube exceeds GEMM_MIN (D027). Strict CBLAS still takes 2×2. */
+    /* AUTO skips CBLAS for skinny GEMM only when ISA can take the call
+     * (D028). f32 decode is ISA on NEON/AVX hosts; c32 has no ISA. */
     {
         enum { K = 1024 };
         float *A = (float *)malloc((size_t)K * sizeof(float));
@@ -113,9 +113,43 @@ int main(void) {
                          nw_mat_f32_as_const(aa), nw_mat_f32_as_const(bb),
                          0.0f, cc);
         ASSERT_EQ_STATUS(st, NW_OK);
+#if NW_HAS_ISA_F32
         ASSERT(nw_last_dispatch() != NW_BACKEND_CBLAS);
+#else
+        ASSERT(nw_last_dispatch() == NW_BACKEND_CBLAS);
+#endif
         ASSERT_NEAR(C[0], (float)K, 1e-2);
         ASSERT_NEAR(C[K - 1], (float)K, 1e-2);
+        free(A);
+        free(B);
+        free(C);
+    }
+
+    {
+        enum { K = 1024 };
+        nw_c32 *A = (nw_c32 *)malloc((size_t)K * sizeof(nw_c32));
+        nw_c32 *B = (nw_c32 *)malloc((size_t)K * (size_t)K * sizeof(nw_c32));
+        nw_c32 *C = (nw_c32 *)malloc((size_t)K * sizeof(nw_c32));
+        nw_mat_c32 aa, bb, cc;
+        size_t i;
+        ASSERT(A && B && C);
+        for (i = 0; i < (size_t)K; ++i) {
+            A[i] = nw_c32_one();
+            C[i] = nw_c32_zero();
+        }
+        for (i = 0; i < (size_t)K * (size_t)K; ++i) {
+            B[i] = nw_c32_one();
+        }
+        ASSERT_EQ_STATUS(nw_mat_c32_from_rowmajor(&aa, A, 1, K), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_c32_from_rowmajor(&bb, B, K, K), NW_OK);
+        ASSERT_EQ_STATUS(nw_mat_c32_from_rowmajor(&cc, C, 1, K), NW_OK);
+        st = nw_gemm_c32(NW_NO_TRANS, NW_NO_TRANS, nw_c32_one(),
+                         nw_mat_c32_as_const(aa), nw_mat_c32_as_const(bb),
+                         nw_c32_zero(), cc);
+        ASSERT_EQ_STATUS(st, NW_OK);
+        ASSERT(nw_last_dispatch() == NW_BACKEND_CBLAS);
+        ASSERT_NEAR(C[0].re, (float)K, 1e-1f);
+        ASSERT_NEAR(C[0].im, 0.0f, 1e-3f);
         free(A);
         free(B);
         free(C);
